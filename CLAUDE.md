@@ -18,7 +18,8 @@ before writing anything.
 
 ## Phases
 Work is delivered in phases (Phase 0 to Phase 7, including the Phase 3.5
-pilot), defined in section 8.5 of the specification. Rules:
+pilot, and Phase 5 split into 5a and 5b), defined in section 8.5 of the
+specification. Rules:
 - Execute one phase at a time, in order.
 - Never start a phase whose predecessor's pull request has not been merged.
 - Never leave placeholders, stubs, TODOs, mock data, or fake endpoints for
@@ -37,8 +38,8 @@ problem, English and Arabic (RTL), and a layout that works on phones.
 - `main` is stable and is never committed to directly.
 - One branch per phase: `phase-0-architecture`, `phase-1-foundation`,
   `phase-2-core`, `phase-3-sessions`, `phase-3.5-pilot`,
-  `phase-4-secure-wifi`, `phase-5-guests`, `phase-6-operations`,
-  `phase-7-hardening`.
+  `phase-4-secure-wifi`, `phase-5a-guests`, `phase-5b-devices`,
+  `phase-6-operations`, `phase-7-hardening`.
 - Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`.
 - Never force-push, rewrite history, or delete existing work.
 - Never commit passwords, keys, certificates or real user data.
