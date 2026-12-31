@@ -1,0 +1,2858 @@
+# EasyRADIUS architecture
+
+Status: Phase 0 proposal, waiting for the owner's approval. The contract is [specification.md](specification.md).
+Section numbers are stable: [requirements-checklist.md](requirements-checklist.md) points to them (for example "A3.5").
+
+Contents: [1 Overview](#1-overview) · [2 Installation](#2-installation-and-life-cycle) · [3 FreeRADIUS](#3-how-the-app-drives-freeradius) · [4 Brands](#4-brand-definition-format) · [5 Data model](#5-data-model-erd) · [6 API](#6-api-outline) · [7 Security](#7-security-architecture) · [8 Application features](#8-application-features) · [9 Performance](#9-performance) · [10 Tests](#10-test-strategy)
+
+---
+
+## 1 Overview
+
+### 1.1 Components
+
+```mermaid
+flowchart LR
+  subgraph People
+    A[Admin browser or phone]
+    U[User and guest devices]
+  end
+  R[Routers and access points]
+  subgraph Server["EasyRADIUS server"]
+    C[Caddy<br/>HTTPS, certificates]
+    API[API and web app<br/>FastAPI]
+    W[Worker<br/>background jobs]
+    AG[Agent<br/>small root helper]
+    FR[FreeRADIUS 3.2]
+    DB[(PostgreSQL 18)]
+    WB[winbind<br/>only after domain join]
+  end
+  D[Directory: AD, Google, Entra DS, LDAP]
+  A -->|443| C
+  U -->|443 login page| C
+  U -.Wi-Fi.-> R
+  R -->|UDP 1812/1813, TLS 2083| FR
+  FR -->|disconnect, change speed| R
+  C --> API
+  API --> DB
+  W --> DB
+  FR --> DB
+  API --> AG
+  W --> AG
+  AG -->|files, restart, updates| FR
+  W -->|radclient| R
+  FR --> D
+  FR --> WB --> D
+  W -->|sync| D
+```
+
+| Component | Choice | Why |
+|---|---|---|
+| RADIUS | FreeRADIUS 3.2, 3.2.11 or newer | Required by the specification. Older 3.2 releases have known security holes ([ADR 0002](decisions/0002-versions.md)). |
+| Database | PostgreSQL 18 | Row-Level Security for tenants, partitions, trigram search, and a job queue without Redis. |
+| Backend | Python 3.14, FastAPI, SQLAlchemy 2.1, Alembic, Pydantic | Suggested stack. OpenAPI comes for free. |
+| Jobs | Procrastinate (queue inside PostgreSQL) | One service fewer to install, back up and explain. |
+| Frontend | React 19, TypeScript, Vite, Tailwind 4, shadcn/ui (Radix), TanStack Query, i18next, Recharts | Suggested stack. Radix components are keyboard-accessible and support RTL. |
+| Guest pages | Plain HTML rendered by the server (Jinja2), works without JavaScript | The "Sign in to network" pop-up on phones is a very limited browser ([ADR 0009](decisions/0009-guest-pages-server-rendered.md)). |
+| Reverse proxy | Caddy 2.11 | Automatic Let's Encrypt, including short-lived certificates for IP addresses. |
+| Icons and fonts | Lucide, IBM Plex Sans and IBM Plex Sans Arabic, all bundled | No outside requests, works on isolated networks. |
+
+Exact versions and the security check are in [version-check.md](version-check.md).
+
+### 1.2 Processes and system accounts
+
+| systemd unit | Account | May do |
+|---|---|---|
+| `easyradius-api` | `easyradius` | Database (app role), agent socket |
+| `easyradius-worker` | `easyradius` | Same, plus outgoing connections to devices, directories and message providers |
+| `easyradius-agent` | `root`, sandboxed | A fixed list of actions on a local socket, see 3.6. Accepts no free-form commands |
+| `freeradius` | `freerad` | Reads its own configuration; database role `er_radius`, see 7.5 |
+| `caddy` | `caddy` | Ports 80 and 443 |
+| `postgresql` | `postgres` | Local socket only (plus the standby server when high availability is on) |
+| `winbind` | `root` | Only after joining an Active Directory domain |
+
+All units start on boot, restart on failure and use systemd sandboxing (`ProtectSystem=strict`, `NoNewPrivileges`, `PrivateTmp`).
+
+### 1.3 Ports
+
+| Port | Direction | When |
+|---|---|---|
+| UDP 1812, 1813 | in | Always |
+| TCP 443 | in | Always |
+| TCP 80 | in | Redirect to HTTPS, Let's Encrypt checks |
+| TCP 2083 | in | Only when a remote site is added |
+| UDP 3799 or 1700 | **out** | Disconnect and speed changes. The *router* listens on this port, so the server does not open it for incoming traffic ([ADR 0011](decisions/0011-specification-findings.md)) |
+| TCP 5432 | in from the second server only | High availability |
+| SSH and remote-access ports already in use | in | Always kept open, see 2.5 |
+
+### 1.4 Folder structure
+
+```text
+easyradius/
+├── install.sh                    one-command installer (small; downloads a signed release)
+├── docker-compose.yml            alternative install
+├── LICENSE                       GPL-2.0-or-later
+├── backend/
+│   ├── easyradius/
+│   │   ├── api/                  one module per endpoint group (section 6)
+│   │   ├── core/                 settings, security, encryption, tenancy, audit, i18n
+│   │   ├── domain/               users, plans, devices, vouchers, sessions, guests, certificates …
+│   │   ├── radius/               the only package that knows FreeRADIUS (3.16)
+│   │   │   ├── interface.py      neutral interface used by the rest of the app
+│   │   │   └── fr3/              FreeRADIUS 3.2: templates, compiler, radclient, log parser
+│   │   ├── directories/          active_directory, google, entra, ldap
+│   │   ├── messaging/providers/  smtp, sms_*, whatsapp_*, telegram, webpush
+│   │   ├── jobs/                 background jobs (8.1)
+│   │   ├── guest/                guest pages, templates and texts
+│   │   └── cli.py                the `easyradius` command
+│   ├── agent/                    privileged helper, no third-party dependencies
+│   ├── migrations/               Alembic, including the SQL functions
+│   └── tests/
+├── frontend/
+│   ├── src/{app,features,components,lib}/
+│   ├── src/locales/{en,ar}/*.json
+│   └── tests/                    Vitest and Playwright
+├── glossary/glossary.yaml        single glossary: term, English, Arabic, forbidden words
+├── brands/<key>/                 brand.yaml, guide.en.md, guide.ar.md, logo.svg, images/
+├── packaging/                    systemd units, Caddy, firewall, Dockerfiles
+├── tests/{radius-e2e,installer,load}/
+├── docs/
+└── .github/workflows/
+```
+
+### 1.5 Docker variant
+
+`docker-compose.yml` runs `db`, `api`, `worker`, `radius` and `proxy`. The agent runs inside the `radius` container, because it only has to write files and restart FreeRADIUS there. Not available in Docker, and said so on screen: Active Directory domain join, one-click updates (use `docker compose pull`), and firewall set-up.
+
+---
+
+## 2 Installation and life cycle
+
+### 2.1 Checks before anything is changed
+
+Every check prints a plain sentence and, on a problem, what to do.
+
+| Check | Stops? |
+|---|---|
+| Supported system: Ubuntu 24.04 or 26.04, Debian 12 or 13, x86-64 or ARM64 | Yes |
+| 2 CPU, 2 GB memory, 20 GB disk | Warns below this; stops below 1 GB memory or 8 GB free disk |
+| Internet access to the needed download servers | Yes |
+| Ports 80, 443, 1812, 1813 free, and which program uses them | Yes |
+| Correct date and time; turns on NTP synchronization | Fixes; stops if the clock stays wrong |
+| FreeRADIUS already installed | Asks. Offers a backup of `/etc/freeradius` and its database first. Never overwrites silently |
+| Fixed IP address (DHCP, or a cloud server with a private address behind a public one) | Warns and explains; shows both addresses |
+| IPv6 available on the machine | Recorded. FreeRADIUS refuses to start if it is told to listen on IPv6 and the machine has none (seen in the Phase 0 test) |
+
+### 2.2 Install steps ("Step 3 of 8")
+
+1. Check this server. 2. Add package sources and install packages. 3. Set up the database. 4. Install EasyRADIUS. 5. Create keys, passwords and the first web certificate. 6. Configure FreeRADIUS and test it. 7. Set up the firewall and services. 8. Check that everything works.
+
+- Full log in `/var/log/easyradius/install.log`; secrets are never written to it.
+- Every step records completion in `/var/lib/easyradius/install-state.json` and checks the real state first, so a second run continues or repairs (idempotent).
+- Without a keyboard (`curl … | sudo bash`) questions are read from `/dev/tty`; `--yes` accepts the safe answers for automation.
+- The end shows `Open https://<server-ip> in your browser to start setup` and a one-time setup code. The code stops a stranger from claiming a new cloud server before its owner opens the page.
+- Offers automatic operating-system security updates (`unattended-upgrades`).
+
+### 2.3 Upgrade, uninstall and roll back
+
+- `--upgrade`: encrypted backup, download and signature check, install next to the old version in `/opt/easyradius/releases/<version>`, database migration, configuration test, switch, health check. If the health check fails, the old version and the backup are restored.
+- `--uninstall`: says exactly what will be removed, offers a final backup, asks separately before deleting data, and restores a FreeRADIUS configuration that was there before.
+- The installer takes the latest GitHub release; checksums are signed, and the public key is inside `install.sh`.
+
+### 2.4 Command-line helper
+
+`easyradius status | reset-admin-password | backup | restore | self-test | support-bundle | logs | config test | config rollback | unlock-admin | promote | version`
+
+### 2.5 Firewall without locking anyone out
+
+The installer reads the SSH daemon's real ports (`sshd -T`), the port of the current SSH connection and every listening remote-access port (RDP, VNC, Cockpit, Webmin, VPN). It adds allow rules for them **before** turning the firewall on, then confirms that the rules are active. A timer turns the firewall off again after 60 seconds unless the installer confirms that it is still connected. If another firewall is active (`firewalld`, own `nftables` rules), it adds rules there and never replaces it.
+
+### 2.6 Package sources
+
+| Package | Source |
+|---|---|
+| FreeRADIUS | InkBridge Networks 3.2 repository, pinned above the distribution's packages |
+| PostgreSQL 18 | Ubuntu 26.04: own archive. Others: PostgreSQL's repository (PGDG) |
+| Caddy | Official Caddy repository |
+| Python 3.14 | Bundled in the release, the same on every system ([ADR 0003](decisions/0003-stack.md)) |
+| Samba/winbind | The distribution, installed only when joining a domain |
+
+### 2.7 Cloud servers
+
+A guide per situation: which ports to open in the cloud firewall or security group, public versus private address, and why routers on the internet must connect with RADIUS over TLS (3.12).
+
+---
+
+## 3 How the app drives FreeRADIUS
+
+### 3.1 Principle: daily work is data, not configuration
+
+In FreeRADIUS 3.2 the "reload" signal does **not** re-read the SQL, EAP, LDAP or client settings (checked in the 3.2.11 source; only modules marked `HUP_SAFE` are re-read). So the design keeps everything that changes daily out of the configuration:
+
+| Change | How it takes effect | Restart? |
+|---|---|---|
+| Users, plans, vouchers, limits, block list | FreeRADIUS asks the database at each login | No |
+| Add, change or remove a UDP device | One file per device, read by FreeRADIUS on demand (3.5) | No |
+| Wi-Fi certificate, directory connection, EAP options, remote sites, custom settings | New configuration, tested, then a controlled restart (3.6) | Yes, about 1–2 seconds |
+
+A restart does not disconnect anyone: sessions live in the access points. Login requests sent during the restart are repeated by the devices. See [ADR 0004](decisions/0004-database-driven-policy.md).
+
+### 3.2 Generated files
+
+Everything is written from templates into `/etc/easyradius/radius/<version>/`; `/etc/freeradius` points to the active version. Each file begins with `# managed by EasyRADIUS - do not edit; changes are lost`.
+
+| File | Content |
+|---|---|
+| `radiusd.conf` | Security defaults, thread pool, `suppress_secrets = yes` |
+| `mods-enabled/sql`, `sqlcounter`, `sqlippool` | Connection pool and our queries (3.3) |
+| `mods-enabled/eap`, `eap_inner` | Only the needed login methods (3.7) |
+| `mods-enabled/mschap`, `ldap_<directory>` | One LDAP instance per directory |
+| `mods-enabled/pap`, `chap`, `detail_buffer` | PAP/CHAP; local buffer for usage reports when the database is away |
+| `sites-enabled/main`, `inner`, `radsec`, `status`, `devices`, `coa_radsec` | Virtual servers |
+| `clients.d/<ip>` | One file per UDP device |
+| `custom.d/*` | The admin's own snippets (3.15) |
+
+### 3.3 What happens at a login
+
+1. FreeRADIUS checks the device, the shared password and the Message-Authenticator.
+2. The device id (from the client's short name, or the certificate for RADIUS over TLS) gives the site and the organization. User names only need to be unique inside one organization.
+3. `radius.precheck(device, username, mac)` runs. It answers with "go on" or a reason code: unknown user, blocked, locked after wrong passwords, too many attempts, paused, expired, not allowed for this organization.
+4. The password or certificate is checked: PAP, CHAP, MS-CHAP, EAP, or the device's address (3.11).
+5. `radius.authorize(user, device, mac)` applies the plan: allowed hours, devices at once, validity, data and time left. It returns either a reason code or the reply attributes.
+6. `rlm_sqlcounter` instances run as the counter stage for data and time. They use `reset = never` with our query, because their own reset supports only one time zone and days 1–28 ([ADR 0005](decisions/0005-allowance-counters.md)).
+7. The result is written to `login_events`, with a reason code but never a password.
+
+For EAP, steps 3 and 5 use the real (inner) identity, not the anonymous outer one. These functions are PL/pgSQL, are the only thing the `er_radius` database role may call, and have their own unit tests.
+
+### 3.4 Reply attributes
+
+When a plan, a personal limit or a brand file is saved, the app compiles it for each brand in use into `plan_reply_items` / `user_reply_items` in the same transaction. At login only a simple read is needed. `radius.authorize` adds the values that depend on the moment:
+
+- `Session-Timeout` = the smallest of: time allowance left, end of the allowed hours, account expiry, maximum session length.
+- `Idle-Timeout`, `Acct-Interim-Interval` (default 300 seconds), `Class` (links the login to its usage reports).
+- Data left (`{data_left}`), for brands that can enforce it themselves.
+- Slow or normal speed, depending on whether the allowance is used up.
+
+### 3.5 Network devices, and finding unknown ones
+
+- Each UDP device is one file in `clients.d/`, named after its IP address. FreeRADIUS loads all of them at start, re-reads a file when it changes, and reads new ones when the device first talks. **Tested in Phase 0 with FreeRADIUS 3.2.11**: adding a device and changing its password both worked without a restart.
+- A request from an address with no file goes to the `devices` virtual server, which records it in `unknown_devices` and answers nothing. FreeRADIUS handles at most one new unknown address per second, so this cannot be used to flood the server. The dashboard then shows "Unknown device" with **Add this device**.
+- Files are written atomically (write, then rename), owner `root:freerad`, mode 0640.
+- "Check device" shows live progress: *waiting for the device* → *the device reached us* → *the password is wrong* or *all good*. A wrong password is recognized from the FreeRADIUS log line for that device.
+- An address range (Advanced) needs a restart, because FreeRADIUS allows single addresses only for on-demand files.
+
+### 3.6 Applying a configuration safely
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant Agent
+  participant FR as FreeRADIUS
+  App->>App: validate input, build all files
+  App->>Agent: apply(new version)
+  Agent->>FR: test the new folder (radiusd -XC)
+  alt test fails
+    Agent-->>App: rejected + message, nothing changed
+  else test passes
+    Agent->>FR: switch folder, restart
+    Agent->>FR: Status-Server + test login
+    alt healthy within 10 seconds
+      Agent-->>App: active
+    else not healthy
+      Agent->>FR: switch back, restart
+      Agent-->>App: rolled back + reason
+    end
+  end
+```
+
+One change at a time (database lock). Versions are kept in `config_versions`, and the last 20 can be restored. The agent accepts only these actions: `apply`, `rollback`, `write_device`, `remove_device`, `restart_service`, `service_status`, `join_domain`, `leave_domain`, `set_firewall_port`, `install_web_certificate`, `backup`, `restore`, `update`, `rollback_update`. Each has a strict schema.
+
+### 3.7 Secure Wi-Fi (EAP) and certificates
+
+- Enabled: PEAP (MSCHAPv2), TTLS (PAP, MSCHAPv2) and TLS. Everything else is not loaded (MD5, LEAP, SIM, FAST, PWD, PSK, GTC). Advanced can turn methods on, with a warning. FreeRADIUS 3.2.11 fixed serious flaws in FAST, SIM and MSCHAPv2 handling, which confirms this approach.
+- TLS 1.2 is the minimum. FreeRADIUS itself warns that many devices handle TLS 1.3 badly in EAP, so the maximum is 1.2 by default, with an Advanced switch "Allow TLS 1.3" and a compatibility note ([ADR 0011](decisions/0011-specification-findings.md)).
+- **Built-in certificate authority** (Python `cryptography`): authority valid 20 years; Wi-Fi server certificate valid 10 years with a stable name such as `wifi.<organization>`; user and device certificates 1 year by default, renewed from the "My account" page. Keys: RSA 3072 for compatibility, ECDSA P-384 for the 192-bit mode.
+- The long server certificate must be tested on real iPhones in Phase 4, because Apple limits TLS certificates to 825 days in some cases. If it is refused, the certificate becomes shorter and is renewed under the same authority and name.
+- **Two separate certificates**: Wi-Fi and web page. Replacing the Wi-Fi certificate needs re-entering the admin password and typing the word shown. Reminders at 90, 60, 30, 14, 7 and 1 days.
+- **Outside authorities** can be trusted for logins (AD Certificate Services, Intune, Google). Revocation: our own CRL is refreshed daily and at each revocation; outside ones by CRL address or OCSP.
+- **WPA3-Enterprise 192-bit** (Advanced): EAP-TLS only, `ECDHE-ECDSA-AES256-GCM-SHA384` and `ECDHE-RSA-AES256-GCM-SHA384`, P-384 or RSA 3072 and above, on a separate EAP instance.
+- **TEAP** (Advanced, experimental): FreeRADIUS describes its support as working in "a very, very limited set of situations"; the screen says so.
+- **Windows 11**: the wizard question "Do you have company-managed Windows laptops?" leads to certificate login. A failed login matching the pattern (domain computer, PEAP, no typed password) gets its own reason code.
+
+### 3.8 Directories
+
+| Directory | Lookup and groups | Password logins | Certificates |
+|---|---|---|---|
+| Active Directory | LDAPS (`rlm_ldap` and sync) | PEAP through domain join (winbind `ntlm_auth`); TTLS/PAP by LDAP sign-in | Yes, recommended for company Windows PCs |
+| Google Workspace | Secure LDAP with the client certificate from the Google console | TTLS/PAP only, set automatically | Yes |
+| Microsoft Entra ID with Domain Services | LDAPS | TTLS/PAP | Yes |
+| Microsoft Entra ID without Domain Services | None at login; people are created from the certificate name | No, explained in one sentence | Yes (Intune) |
+| Other LDAP | LDAPS or StartTLS | TTLS/PAP; PEAP if the server gives FreeRADIUS an NT hash (FreeIPA) | Yes |
+
+- The worker copies people and groups on a schedule (default hourly) and on **Sync now**. Identity is read-only here; plans and limits can be set.
+- Account state (disabled, locked, expired, password expired) is synced **and** checked live at login, with a short cache (default 5 minutes). If the directory is unreachable, the message and the dashboard say so.
+- "Only allow people from my organization" = allowed domains and/or allowed groups and OUs, checked in `radius.precheck`.
+- Plan choice: plan set by hand → matching directory group with the highest plan priority → default plan.
+- A safety stop: if a sync would remove more than 20% of people, it pauses and asks.
+
+### 3.9 Usage, allowances and stale sessions
+
+- FreeRADIUS writes usage reports with `radius.account(...)`. It updates the standard `radacct` row (64-bit, Gigawords included) and adds only the **increase** to `usage_hourly`. A session that crosses a reset is therefore split correctly.
+- The current period is calculated in PostgreSQL from the plan's reset day and hour and the organization's time zone, so daylight-saving changes and short months are handled. Resets happen on full hours.
+- If the database is unavailable, reports are buffered on disk (`detail` files) and replayed.
+- **Stale sessions**: no report for three intervals plus one minute → the session is marked closed and no longer counts for "devices at once". If the device reports again, the session reopens.
+- **Accounting-On/Off** closes all sessions of that device at once.
+- **Limit reached mid-session**: `radius.account` notices it and queues a `device_commands` row (`NOTIFY` wakes the worker): disconnect, or change to the slow speed. At a reset the normal speed is restored. The most that can be over-used is one report interval of traffic; the help text says so.
+- Closed sessions move to monthly archive partitions after 62 days; `usage_daily` serves the reports.
+
+### 3.10 Disconnect and change speed
+
+- The worker sends requests with FreeRADIUS's own `radclient`, using the attributes the brand file asks for. The password is passed by file, never on the command line.
+- The port comes from the brand (3799, or 1700 for some Cisco devices) and can be changed per device.
+- For devices connected by TLS, the request travels back through their open connection (FreeRADIUS "reverse CoA").
+- Answers become plain words: done / the device refused / no answer / this brand can't do it. If speed cannot be changed live, the choice is offered: "Disconnect now; the new speed applies when they reconnect."
+
+### 3.11 Logins without EAP
+
+| Login | How |
+|---|---|
+| VPN and generic devices | PAP, MS-CHAPv2, and CHAP. CHAP needs a readable password, which the specification forbids storing for chosen passwords, so CHAP works with system-made VPN passwords and vouchers only ([ADR 0006](decisions/0006-password-storage.md)) |
+| Vouchers | The code is both user name and password. The hotspot page may also ask only for the code |
+| Guest page | The brand's login method (MikroTik form, UniFi controller API, Coova and others), always over HTTPS; see 8.15 |
+| Devices without a password | MAC address in any common format is normalized, then matched with `user_devices.may_skip_login` |
+
+### 3.12 Remote sites, IPv6 and routing
+
+- RADIUS over TLS on port 2083, with a certificate for each device from the built-in authority. The certificate, not the IP address, identifies the device. This solves changing addresses and many devices behind one address.
+- Adding a UDP device with a public IP address shows a strong warning and offers TLS instead.
+- IPv4 and IPv6 are both listened on when the machine has them (see 2.1).
+- Realm routing (Advanced) builds `proxy.conf` from `realm_routes`.
+
+### 3.13 Protection against forged answers (BlastRADIUS)
+
+`require_message_authenticator = yes` and `limit_proxy_state = yes` globally **and** written in every device file (never `auto`, which is FreeRADIUS's own default for the second one). A device that does not send the attribute is refused, its reason is recorded, and the device page shows: "This device uses an older, less safe method — please update its firmware". "Allow older devices" is per device, needs a confirmation, is written to the audit log and stays visible as a yellow badge.
+
+### 3.14 Separate networks and IP ranges
+
+VLAN: `Tunnel-Type = VLAN`, `Tunnel-Medium-Type = IEEE-802`, `Tunnel-Private-Group-Id`, plus brand extras. IP ranges: `rlm_sqlippool` with one pool per range. The screen says that this works only when the router lets the server hand out addresses (mostly VPN and PPPoE); on normal Wi-Fi the router's own DHCP does it.
+
+### 3.15 Custom settings for experts
+
+Snippets for fixed places only: before login check, after login check, usage reports, inner tunnel, extra module, extra dictionary. They go through 3.6 like everything else. After an update that breaks a snippet, the snippet is turned off, the system keeps running, and the admin is told. Super admin only, because a snippet can run programs.
+
+### 3.16 Ready for FreeRADIUS 4
+
+The app talks only to `radius/interface.py`: `build_config`, `apply`, `device_changed`, `send_command`, `test_login`, `parse_failure`, `status`. Attribute names and templates stay in `radius/fr3/` and the brand files. A future `fr4/` package replaces only that part.
+
+### 3.17 Reason codes
+
+One table in code maps each code to a title, an explanation and a suggested fix in both languages.
+
+| Code | Shown as | Source |
+|---|---|---|
+| `wrong_password` | Wrong password | FreeRADIUS |
+| `unknown_user` | No account with this name | precheck |
+| `data_used_up`, `time_used_up` | Monthly data used up / Daily time used up (names the period) | authorize |
+| `outside_hours` | Outside allowed hours | authorize |
+| `too_many_devices` | Too many devices at once | authorize |
+| `paused`, `disabled`, `expired`, `voucher_expired` | Account paused / disabled / expired, Voucher expired | precheck |
+| `not_in_organization` | Not a member of your organization | precheck |
+| `blocked_user`, `blocked_device` | On the block list | precheck |
+| `locked_wrong_passwords`, `too_many_attempts` | Locked for a while after wrong passwords | precheck |
+| `directory_disabled`, `directory_locked`, `directory_expired`, `directory_password_expired` | The account has this problem in the company directory | directory |
+| `directory_unreachable` | The company directory can't be reached | directory |
+| `certificate_not_trusted` | The device did not trust the Wi-Fi certificate | TLS alert, or an unfinished login (`eap_attempts`) |
+| `client_certificate_expired`, `client_certificate_revoked`, `client_certificate_unknown` | This device's certificate is expired / cancelled / not from a trusted authority | TLS |
+| `windows_credential_guard` | Windows blocked automatic sign-in; use certificate login | pattern |
+| `method_not_supported` | The device used a login method this account can't use (e.g. PEAP with Google) | EAP |
+| `device_password_wrong`, `older_method_refused`, `unknown_device` | Router password doesn't match / router uses an older method / router not added | FreeRADIUS log |
+| `mac_not_registered` | This device isn't on the list | precheck |
+| `unknown_error` | Something else, with the technical detail under Advanced | any |
+
+---
+
+## 4 Brand definition format
+
+### 4.1 The files
+
+A brand is a folder: `brands/<key>/brand.yaml`, `guide.en.md`, `guide.ar.md`, `logo.svg`, optional `images/`. No code change is needed for a new brand. The files are checked against a JSON Schema in CI and when loaded. An admin's own brand can be placed in `/etc/easyradius/brands/`, where it survives upgrades.
+
+```yaml
+schema: 1
+key: mikrotik
+name: MikroTik
+aliases: [routeros]
+models:                          # optional; a model may override anything below
+  - { key: routeros7, name: "RouterOS 7" }
+connections: [udp, radsec]
+features:                        # yes | no | partial | unverified, with an optional note
+  speed_limit:      { support: "yes" }
+  change_speed_now: { support: "yes" }
+  disconnect:       { support: "yes" }
+  separate_network: { support: "partial", note: { en: "Wi-Fi only", ar: "لشبكات Wi-Fi فقط" } }
+  guest_page:       { support: "yes", adapter: mikrotik }
+  data_limit:       { support: "yes" }
+  mac_login:        { support: "yes" }
+evidence:                        # where each claim comes from; shown to maintainers
+  - { feature: speed_limit, source: "https://help.mikrotik.com/docs/spaces/ROS/pages/328097/RADIUS", tested: null }
+dictionary: null                 # optional extra dictionary file in this folder
+reply:
+  speed_limit:
+    - { attribute: Mikrotik-Rate-Limit, value: "{up_kbps}k/{down_kbps}k" }   # upload first
+  data_limit:
+    - { attribute: Mikrotik-Total-Limit, value: "{data_left % 4294967296}" }
+    - { attribute: Mikrotik-Total-Limit-Gigawords, value: "{data_left // 4294967296}" }
+  separate_network:
+    - { use: standard_vlan }     # the three tunnel attributes from 3.14
+    - { attribute: Mikrotik-Wireless-VLANID, value: "{vlan_id}" }
+command:                         # disconnect and change speed
+  port: 3799
+  identify: [User-Name, Acct-Session-Id, Framed-IP-Address, NAS-IP-Address]
+  change_speed: { use: reply.speed_limit }
+mac_login: { format: "XX:XX:XX:XX:XX:XX", password: same_as_mac }
+guest_page:
+  adapter: mikrotik              # one of the login adapters in 8.15
+  allowed_sites_steps: walled_garden
+guide_variables: [server_address, device_password, coa_port, guest_page_url]
+```
+
+Rules for values: placeholders are `{down_kbps} {up_kbps} {down_bps} {up_bps} {data_left} {vlan_id} {plan_name} {slow_…}`, with only `+ - * // %` and `min()`. A small safe evaluator is used, not Python `eval`. A rule whose value is missing is skipped. Unlimited speed sends nothing.
+
+### 4.2 Attribute mapping
+
+Attribute names were checked against the dictionaries of FreeRADIUS 3.2.11. What each **device** really does with them could only partly be confirmed from public documents. "To test" entries are shown to admins as "Not tested yet" until they are proven with real equipment or vendor documents (Phase 2, and the pilot in Phase 3.5).
+
+| Brand | Speed limit | Unit | Disconnect / live change | Separate network | Status |
+|---|---|---|---|---|---|
+| MikroTik | `Mikrotik-Rate-Limit` = up/down | k, M | Yes / yes, port 3799, must be turned on in the router | Standard tunnel + `Mikrotik-Wireless-VLANID` | Documented |
+| Ubiquiti UniFi | `WISPr-Bandwidth-Max-Up/Down` | bit/s | To test | Standard tunnel | To test; vendor pages not confirmed |
+| TP-Link Omada | Set in the controller; WISPr to test | bit/s | Yes when "RADIUS CoA" is on; no with the cloud controller according to an older guide | Standard tunnel; **not** together with the guest page | Partly documented |
+| Cisco Meraki | Guest page: `Maximum-Data-Rate-Upstream/Downstream`. Secure Wi-Fi: group policy by `Filter-Id` | bit/s | Yes, port 1700 or 3799 | Standard tunnel | Documented |
+| Cisco Catalyst / WLC | `Airespace-Data-Bandwidth-Average-Contract` and `…-Upstream` | kbit/s | Yes, port 1700 by default (to test) | Standard tunnel, `Airespace-Interface-Name` | To test |
+| Aruba Instant On / Central | Role by `Aruba-User-Role`; the speed is set in that role | — | Central: yes. Instant On: to test | Standard tunnel, `Aruba-User-Vlan` | To test |
+| Ruckus | `WISPr-Bandwidth-Max-Up/Down` on some models; role by `Ruckus-User-Groups` | bit/s | To test per controller | Standard tunnel | To test; the vendor says not every model supports it |
+| Fortinet | Group by `Fortinet-Group-Name`; the speed is set in the firewall policy | — | To test | Standard tunnel | To test |
+| Huawei | `Huawei-Input-Average-Rate`, `Huawei-Output-Average-Rate` | bit/s | To test | Standard tunnel | To test |
+| Ruijie / Reyee | `WISPr-Bandwidth-Max-Up/Down` | bit/s | To test | Standard tunnel | To test; no public information found |
+| Grandstream | `WISPr-Bandwidth-Max-Up/Down` | bit/s | To test | Standard tunnel | To test |
+| Cambium | `WISPr-Bandwidth-Max-Up/Down`; data by `Cambium-Traffic-Quota-Limit-Total` | bit/s | To test | Standard tunnel | To test |
+| pfSense | `pfSense-Bandwidth-Max-Up/Down` or WISPr | to test, because reports disagree on the unit | No; checks again every minute instead ("reauthenticate") | Not on the guest page | Partly documented |
+| OPNsense | WISPr | bit/s | No; Session-Timeout is used | Not on the guest page | To test |
+| OpenWrt | None by default | — | Disconnect yes (`radius_das_port`), live change no | Standard tunnel (full `wpad`/hostapd) | Partly documented |
+| CoovaChilli | `ChilliSpot-Bandwidth-Max-Up/Down`; data by `ChilliSpot-Max-Total-Octets` | kbit/s | Yes, port 3799 | No | Documented |
+| Other / not sure | WISPr | bit/s | Tried once, result remembered | Standard tunnel | Generic |
+
+pfSense and OPNsense appear as one entry in the wizard, as the specification lists them, and split in a second question because they behave differently.
+
+### 4.3 When a brand changes
+
+Changing a device's brand rewrites its reply items and settings at once and offers **Setup instructions** for the new brand. Sessions that are already open keep the old values until the next login.
+
+---
+
+## 5 Data model (ERD)
+
+The reference model is [data-model.sql](data-model.sql). It was loaded into PostgreSQL 18.7 to check every type, key and constraint; the diagrams and tables below are generated from that database. The job queue's own tables (Procrastinate) and Alembic's version table are not listed.
+
+Rules:
+- **Tenancy**: every tenant-owned table has `tenant_id`, or belongs to a row that has it. Row-Level Security applies to both.
+- **History without foreign keys**: accounting, login events, audit log and legal records keep plain ids on purpose. An accounting packet must never be refused, and history must survive deletes.
+- **Partitions**: monthly partitions are created three months ahead by a job; a default partition catches anything unexpected.
+- **Deleted rows**: `deleted_at` gives Undo; rows are really removed after 24 hours.
+
+<!-- ERD:start, generated from data-model.sql -->
+
+### 5.0 Overview
+
+74 tables. Solid lines are foreign keys. Dotted lines are plain ids without a foreign key (see the rule above). Each diagram shows key columns; the tables below it list every column.
+
+### 5.1 Organizations, admins and access
+
+```mermaid
+erDiagram
+  tenants {
+    uuid id PK
+    uuid logo_file_id FK
+  }
+  files |o--o{ tenants : "logo_file_id"
+  files {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  sites {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  tenants ||--o{ sites : "tenant_id"
+  roles {
+    text key PK
+  }
+  role_permissions {
+    text role_key PK,FK
+    text permission PK
+  }
+  roles ||--o{ role_permissions : "role_key"
+  admins {
+    uuid id PK
+    uuid tenant_id FK
+    text role_key FK
+  }
+  roles ||--o{ admins : "role_key"
+  tenants |o--o{ admins : "tenant_id"
+  admin_sites {
+    uuid admin_id PK,FK
+    uuid site_id PK,FK
+  }
+  admins ||--o{ admin_sites : "admin_id"
+  sites ||--o{ admin_sites : "site_id"
+  admin_sessions {
+    uuid id PK
+    uuid admin_id FK
+  }
+  admins ||--o{ admin_sessions : "admin_id"
+  admin_recovery_codes {
+    uuid id PK
+    uuid admin_id FK
+  }
+  admins ||--o{ admin_recovery_codes : "admin_id"
+  audit_log {
+    bigint id PK
+    timestamptz at PK
+  }
+  tenants |o..o{ audit_log : "id only"
+  api_keys {
+    uuid id PK
+    uuid tenant_id FK
+    uuid created_by FK
+  }
+  admins |o--o{ api_keys : "created_by"
+  webhooks {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  webhook_deliveries {
+    uuid id PK
+    uuid webhook_id FK
+  }
+  webhooks ||--o{ webhook_deliveries : "webhook_id"
+```
+
+#### `app.tenants`
+
+Organizations. A normal install has exactly one; multi-tenant mode adds more. Demo mode is a tenant with is_demo = true, so clearing it is one delete.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `name` | text |  |  |  |
+| `slug` | citext |  |  |  |
+| `logo_file_id` | uuid | yes |  | FK → files(id), on delete set null |
+| `time_zone` | text |  | `'UTC'` |  |
+| `default_language` | text |  | `'en'` |  |
+| `guest_language` | text |  | `'en'` |  |
+| `message_language` | text |  | `'en'` |  |
+| `digits` | text |  | `'western'` |  |
+| `currency` | char(3) | yes |  |  |
+| `is_demo` | boolean |  | `false` |  |
+| `status` | text |  | `'active'` |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(slug)`
+
+Indexes: `tenants_logo_idx btree (logo_file_id)`
+
+Checks: `CHECK ((digits = ANY (ARRAY['western', 'arabic'])))`; `CHECK ((status = ANY (ARRAY['active', 'suspended'])))`
+
+#### `app.files`
+
+Small uploads (logos, guest page images). Kept in the database so that backup and replication cover them.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `purpose` | text |  |  |  |
+| `media_type` | text |  |  |  |
+| `size_bytes` | bigint |  |  |  |
+| `sha256` | bytea |  |  |  |
+| `content` | bytea |  |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `files_tenant_idx btree (tenant_id, purpose)`
+
+#### `app.sites`
+
+Branches or locations of an organization. One default site is created by the wizard.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `name` | text |  |  |  |
+| `address` | text | yes |  |  |
+| `time_zone` | text | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(tenant_id, name)`
+
+#### `app.roles`
+
+Fixed roles: super_admin, admin, helpdesk, read_only.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `key` | text |  |  | PK |
+| `rank` | smallint |  |  |  |
+
+Unique: `(rank)`
+
+#### `app.role_permissions`
+
+What each role may do. Permission names are listed in architecture section 6.2.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `role_key` | text |  |  | PK; FK → roles(key), on delete cascade |
+| `permission` | text |  |  | PK |
+
+#### `app.admins`
+
+People who use the dashboard. tenant_id is NULL only for the installation owner in multi-tenant mode. password_hash is Argon2id.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `role_key` | text |  |  | FK → roles(key) |
+| `name` | text |  |  |  |
+| `email` | citext |  |  |  |
+| `password_hash` | text | yes |  |  |
+| `totp_secret_enc` | bytea | yes |  |  |
+| `totp_enabled_at` | timestamptz | yes |  |  |
+| `sso_provider` | text | yes |  |  |
+| `sso_subject` | text | yes |  |  |
+| `language` | text |  | `'en'` |  |
+| `theme` | text |  | `'system'` |  |
+| `advanced_mode` | boolean |  | `false` |  |
+| `all_sites` | boolean |  | `true` |  |
+| `failed_logins` | integer |  | `0` |  |
+| `locked_until` | timestamptz | yes |  |  |
+| `last_login_at` | timestamptz | yes |  |  |
+| `disabled_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(email)`; `(sso_provider, sso_subject)`
+
+Indexes: `admins_tenant_idx btree (tenant_id)`; `admins_role_idx btree (role_key)`
+
+Checks: `CHECK ((sso_provider = ANY (ARRAY['microsoft', 'google'])))`; `CHECK ((theme = ANY (ARRAY['light', 'dark', 'system'])))`
+
+#### `app.admin_sites`
+
+Limits an admin to chosen sites when admins.all_sites is false.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `admin_id` | uuid |  |  | PK; FK → admins(id), on delete cascade |
+| `site_id` | uuid |  |  | PK; FK → sites(id), on delete cascade |
+
+Indexes: `admin_sites_site_idx btree (site_id)`
+
+#### `app.admin_sessions`
+
+Server-side dashboard sessions, so sign-out and time-out are immediate.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `admin_id` | uuid |  |  | FK → admins(id), on delete cascade |
+| `token_hash` | bytea |  |  |  |
+| `csrf_hash` | bytea |  |  |  |
+| `ip` | inet | yes |  |  |
+| `user_agent` | text | yes |  |  |
+| `reauthenticated_at` | timestamptz | yes |  |  |
+| `last_seen_at` | timestamptz |  | `now()` |  |
+| `expires_at` | timestamptz |  |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(token_hash)`
+
+Indexes: `admin_sessions_admin_idx btree (admin_id)`; `admin_sessions_expiry_idx btree (expires_at)`
+
+#### `app.admin_recovery_codes`
+
+One-time codes for two-factor login when the phone is lost.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `admin_id` | uuid |  |  | FK → admins(id), on delete cascade |
+| `code_hash` | text |  |  |  |
+| `used_at` | timestamptz | yes |  |  |
+
+Indexes: `admin_recovery_codes_admin_idx btree (admin_id)`
+
+#### `app.audit_log`
+
+Who changed what and when. Insert-only: the application role has no UPDATE or DELETE. Secrets are masked in changes. No FK, history survives deletes. Monthly partitions.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | bigint |  | `identity` | PK |
+| `at` | timestamptz |  | `now()` | PK |
+| `tenant_id` | uuid | yes |  |  |
+| `actor_type` | text |  |  |  |
+| `actor_id` | uuid | yes |  |  |
+| `actor_label` | text |  |  |  |
+| `action` | text |  |  |  |
+| `object_type` | text |  |  |  |
+| `object_id` | text | yes |  |  |
+| `object_label` | text | yes |  |  |
+| `changes` | jsonb | yes |  |  |
+| `ip` | inet | yes |  |  |
+
+Indexes: `audit_log_tenant_idx btree (tenant_id, at DESC)`; `audit_log_object_idx btree (object_type, object_id, at DESC)`
+
+Checks: `CHECK ((actor_type = ANY (ARRAY['admin', 'api_key', 'system', 'cli', 'user'])))`
+
+#### `app.api_keys`
+
+Keys for other systems. Shown once at creation; only a hash is kept.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `name` | text |  |  |  |
+| `prefix` | text |  |  |  |
+| `key_hash` | bytea |  |  |  |
+| `permissions` | text[] |  |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `last_used_at` | timestamptz | yes |  |  |
+| `expires_at` | timestamptz | yes |  |  |
+| `revoked_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(prefix)`
+
+Indexes: `api_keys_tenant_idx btree (tenant_id)`; `api_keys_creator_idx btree (created_by)`
+
+#### `app.webhooks`
+
+Addresses that are called when something happens, for example user.created or allowance.reached.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `url` | text |  |  |  |
+| `events` | text[] |  |  |  |
+| `signing_secret_enc` | bytea |  |  |  |
+| `enabled` | boolean |  | `true` |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `webhooks_tenant_idx btree (tenant_id)`
+
+#### `app.webhook_deliveries`
+
+Delivery history and retries for webhooks.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `webhook_id` | uuid |  |  | FK → webhooks(id), on delete cascade |
+| `event` | text |  |  |  |
+| `payload` | jsonb |  |  |  |
+| `attempts` | integer |  | `0` |  |
+| `status` | text |  | `'pending'` |  |
+| `response_code` | integer | yes |  |  |
+| `next_attempt_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `webhook_deliveries_hook_idx btree (webhook_id, created_at DESC)`; `webhook_deliveries_due_idx btree (next_attempt_at) WHERE (status = 'pending')`
+
+Checks: `CHECK ((status = ANY (ARRAY['pending', 'delivered', 'failed'])))`
+
+### 5.2 Settings and system
+
+```mermaid
+erDiagram
+  settings {
+    uuid id PK
+    uuid tenant_id FK
+    uuid updated_by FK
+  }
+  admins |o--o{ settings : "updated_by"
+  secrets {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  setup_progress {
+    uuid tenant_id PK,FK
+    text item PK
+    text kind PK
+  }
+  config_versions {
+    bigint id PK
+    uuid created_by FK
+  }
+  admins |o--o{ config_versions : "created_by"
+  custom_snippets {
+    uuid id PK
+    uuid updated_by FK
+  }
+  admins |o--o{ custom_snippets : "updated_by"
+  nodes {
+    uuid id PK
+  }
+  health_checks {
+    uuid id PK
+    uuid node_id FK
+  }
+  nodes ||--o{ health_checks : "node_id"
+  self_test_runs {
+    uuid id PK
+    uuid tenant_id FK
+    uuid started_by FK
+  }
+  admins |o--o{ self_test_runs : "started_by"
+  backup_targets {
+    uuid id PK
+  }
+  backups {
+    uuid id PK
+    uuid target_id FK
+  }
+  backup_targets |o--o{ backups : "target_id"
+  update_runs {
+    uuid id PK
+    uuid backup_id FK
+    uuid started_by FK
+  }
+  backups |o--o{ update_runs : "backup_id"
+  admins |o--o{ update_runs : "started_by"
+```
+
+#### `app.settings`
+
+Validated settings. tenant_id NULL means the whole installation. Every key has a schema and a default in code; secrets are not stored here.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `key` | text |  |  |  |
+| `value` | jsonb |  |  |  |
+| `updated_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `NULLS NOT DISTINCT (tenant_id, key)`
+
+Indexes: `settings_updated_by_idx btree (updated_by)`
+
+#### `app.secrets`
+
+Encrypted secrets for settings: email password, SMS keys, Telegram token, backup destination keys and so on.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `name` | text |  |  |  |
+| `value_enc` | bytea |  |  |  |
+| `key_version` | integer |  | `1` |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `NULLS NOT DISTINCT (tenant_id, name)`
+
+#### `app.setup_progress`
+
+Saved wizard steps (so it can be closed and resumed) and the Getting started checklist. Drafts never contain passwords.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `tenant_id` | uuid |  |  | PK; FK → tenants(id), on delete cascade |
+| `item` | text |  |  | PK |
+| `kind` | text |  |  | PK |
+| `status` | text |  | `'open'` |  |
+| `draft` | jsonb | yes |  |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Checks: `CHECK ((kind = ANY (ARRAY['wizard', 'checklist'])))`; `CHECK ((status = ANY (ARRAY['open', 'done', 'skipped'])))`
+
+#### `app.config_versions`
+
+Every generated FreeRADIUS configuration, with its test result. Used for automatic rollback.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | bigint |  | `identity` | PK |
+| `reason` | text |  |  |  |
+| `checksum` | bytea |  |  |  |
+| `archive_enc` | bytea |  |  |  |
+| `status` | text |  |  |  |
+| `test_output` | text | yes |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+| `activated_at` | timestamptz | yes |  |  |
+
+Indexes: `UNIQUE config_versions_one_active btree (status) WHERE (status = 'active')`; `config_versions_creator_idx btree (created_by)`
+
+Checks: `CHECK ((status = ANY (ARRAY['testing', 'active', 'superseded', 'rejected', 'rolled_back'])))`
+
+#### `app.custom_snippets`
+
+Advanced: extra FreeRADIUS settings written by experts. Survive upgrades and are tested before use. Super admin only.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `location` | text |  |  |  |
+| `name` | text |  |  |  |
+| `content` | text |  |  |  |
+| `enabled` | boolean |  | `true` |  |
+| `updated_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `(name)`
+
+Indexes: `custom_snippets_updated_by_idx btree (updated_by)`
+
+#### `app.nodes`
+
+The servers of this installation: one, or two with high availability.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `name` | text |  |  |  |
+| `role` | text |  |  |  |
+| `address` | inet |  |  |  |
+| `app_version` | text | yes |  |  |
+| `freeradius_version` | text | yes |  |  |
+| `replication_lag_seconds` | integer | yes |  |  |
+| `last_seen_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(name)`
+
+Checks: `CHECK ((role = ANY (ARRAY['primary', 'standby'])))`
+
+#### `app.health_checks`
+
+Latest result of each health check: services, database, directory, disk, certificates, clock, security updates.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `node_id` | uuid |  |  | FK → nodes(id), on delete cascade |
+| `check_key` | text |  |  |  |
+| `subject` | text |  | `''` |  |
+| `status` | text |  |  |  |
+| `detail` | jsonb | yes |  |  |
+| `checked_at` | timestamptz |  | `now()` |  |
+
+Unique: `(node_id, check_key, subject)`
+
+Checks: `CHECK ((status = ANY (ARRAY['ok', 'warning', 'problem', 'unknown'])))`
+
+#### `app.self_test_runs`
+
+Results of Test a login, Check device, Test connection and the full self-test. Passwords are never stored in input.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `kind` | text |  |  |  |
+| `input` | jsonb |  | `'{}'` |  |
+| `result` | text |  | `'running'` |  |
+| `steps` | jsonb |  | `'[]'` |  |
+| `started_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `started_at` | timestamptz |  | `now()` |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+Indexes: `self_test_runs_tenant_idx btree (tenant_id, started_at DESC)`; `self_test_runs_admin_idx btree (started_by)`
+
+Checks: `CHECK ((kind = ANY (ARRAY['full', 'login', 'device', 'directory'])))`; `CHECK ((result = ANY (ARRAY['running', 'passed', 'failed'])))`
+
+#### `app.backup_targets`
+
+Where backups are copied: this server, S3-compatible storage or another server.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `kind` | text |  |  |  |
+| `name` | text |  |  |  |
+| `config` | jsonb |  | `'{}'` |  |
+| `credentials_enc` | bytea | yes |  |  |
+| `enabled` | boolean |  | `true` |  |
+
+Checks: `CHECK ((kind = ANY (ARRAY['local', 's3', 'sftp'])))`
+
+#### `app.backups`
+
+List of encrypted backups. The backup password is never stored in clear.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `target_id` | uuid | yes |  | FK → backup_targets(id), on delete set null |
+| `trigger` | text |  |  |  |
+| `app_version` | text |  |  |  |
+| `file_name` | text |  |  |  |
+| `size_bytes` | bigint | yes |  |  |
+| `sha256` | bytea | yes |  |  |
+| `status` | text |  |  |  |
+| `error` | text | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `backups_target_idx btree (target_id, created_at DESC)`
+
+Checks: `CHECK ((status = ANY (ARRAY['running', 'done', 'failed'])))`; `CHECK ((trigger = ANY (ARRAY['schedule', 'manual', 'before_update', 'before_restore'])))`
+
+#### `app.update_runs`
+
+One-click updates, each linked to the backup taken before it.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `from_version` | text |  |  |  |
+| `to_version` | text |  |  |  |
+| `backup_id` | uuid | yes |  | FK → backups(id), on delete set null |
+| `status` | text |  |  |  |
+| `log` | text | yes |  |  |
+| `started_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `started_at` | timestamptz |  | `now()` |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+Indexes: `update_runs_backup_idx btree (backup_id)`; `update_runs_admin_idx btree (started_by)`
+
+Checks: `CHECK ((status = ANY (ARRAY['running', 'done', 'failed', 'rolled_back'])))`
+
+### 5.3 Plans, brands and network devices
+
+```mermaid
+erDiagram
+  ip_pools {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  plans {
+    uuid id PK
+    uuid tenant_id FK
+    uuid ip_pool_id FK
+  }
+  ip_pools |o--o{ plans : "ip_pool_id"
+  tenants ||--o{ plans : "tenant_id"
+  plan_hours {
+    uuid id PK
+    uuid plan_id FK
+  }
+  plans ||--o{ plan_hours : "plan_id"
+  brands {
+    text key PK
+  }
+  devices {
+    uuid id PK
+    uuid tenant_id FK
+    uuid site_id FK
+    text brand_key FK
+    uuid radsec_certificate_id FK
+    uuid allow_older_confirmed_by FK
+  }
+  admins |o--o{ devices : "allow_older_confirmed_by"
+  brands ||--o{ devices : "brand_key"
+  certificates |o--o{ devices : "radsec_certificate_id"
+  sites ||--o{ devices : "site_id"
+  tenants ||--o{ devices : "tenant_id"
+  unknown_devices {
+    inet address PK
+  }
+  plan_reply_items {
+    uuid plan_id PK,FK
+    text brand_key PK,FK
+    text mode PK
+    text packet PK
+    smallint position PK
+  }
+  brands ||--o{ plan_reply_items : "brand_key"
+  plans ||--o{ plan_reply_items : "plan_id"
+  realm_routes {
+    uuid id PK
+    uuid tenant_id FK
+    uuid certificate_id FK
+  }
+  certificates |o--o{ realm_routes : "certificate_id"
+```
+
+#### `app.ip_pools`
+
+IP address ranges that a plan can hand out.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `name` | text |  |  |  |
+| `first_address` | inet |  |  |  |
+| `last_address` | inet |  |  |  |
+| `lease_seconds` | integer |  | `3600` |  |
+
+Unique: `(tenant_id, name)`
+
+Checks: `CHECK (((family(first_address) = family(last_address)) AND (first_address <= last_address)))`
+
+#### `app.plans`
+
+Everything a plan gives its members. NULL means unlimited. A reset_day of 29 to 31 falls on the last day of shorter months.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `name` | text |  |  |  |
+| `description` | text | yes |  |  |
+| `template_key` | text | yes |  |  |
+| `priority` | integer |  |  |  |
+| `is_default` | boolean |  | `false` |  |
+| `down_kbps` | integer | yes |  |  |
+| `up_kbps` | integer | yes |  |  |
+| `data_limit_bytes` | bigint | yes |  |  |
+| `data_period` | text | yes |  |  |
+| `time_limit_seconds` | bigint | yes |  |  |
+| `time_period` | text | yes |  |  |
+| `reset_day` | smallint |  | `1` |  |
+| `reset_weekday` | smallint |  | `1` |  |
+| `reset_hour` | smallint |  | `0` |  |
+| `max_devices` | integer | yes |  |  |
+| `on_limit` | text |  | `'block'` |  |
+| `slow_down_kbps` | integer | yes |  |  |
+| `slow_up_kbps` | integer | yes |  |  |
+| `valid_for_seconds` | bigint | yes |  |  |
+| `valid_from` | text |  | `'first_login'` |  |
+| `idle_timeout_seconds` | integer | yes |  |  |
+| `max_session_seconds` | integer | yes |  |  |
+| `vlan_id` | integer | yes |  |  |
+| `ip_pool_id` | uuid | yes |  | FK → ip_pools(id) |
+| `dns_filter_profile` | text | yes |  |  |
+| `price_minor` | bigint | yes |  |  |
+| `archived_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `(tenant_id, priority) DEFERRABLE INITIALLY DEFERRED`
+
+Indexes: `UNIQUE plans_name_idx btree (tenant_id, lower(name)) WHERE (archived_at IS NULL)`; `UNIQUE plans_one_default btree (tenant_id) WHERE is_default`; `plans_pool_idx btree (ip_pool_id)`
+
+Checks: `CHECK (((data_limit_bytes IS NULL) = (data_period IS NULL)))`; `CHECK (((time_limit_seconds IS NULL) = (time_period IS NULL)))`; `CHECK (((on_limit = 'block') OR ((slow_down_kbps IS NOT NULL) AND (slow_up_kbps IS NOT NULL))))`; `CHECK ((data_limit_bytes > 0))`; `CHECK ((data_period = ANY (ARRAY['day', 'week', 'month', 'total'])))`; `CHECK ((down_kbps > 0))`; `CHECK ((idle_timeout_seconds > 0))`; `CHECK ((max_devices > 0))`; `CHECK ((max_session_seconds > 0))`; `CHECK ((on_limit = ANY (ARRAY['block', 'slow'])))`; `CHECK ((price_minor >= 0))`; `CHECK (((reset_day >= 1) AND (reset_day <= 31)))`; `CHECK (((reset_hour >= 0) AND (reset_hour <= 23)))`; `CHECK (((reset_weekday >= 1) AND (reset_weekday <= 7)))`; `CHECK ((slow_down_kbps > 0))`; `CHECK ((slow_up_kbps > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((time_period = ANY (ARRAY['day', 'month', 'total'])))`; `CHECK ((up_kbps > 0))`; `CHECK ((valid_for_seconds > 0))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
+
+#### `app.plan_hours`
+
+Allowed hours, in the site or organization time zone. No rows means any time. end_time before start_time crosses midnight.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `plan_id` | uuid |  |  | FK → plans(id), on delete cascade |
+| `weekdays` | smallint[] |  |  |  |
+| `start_time` | time |  |  |  |
+| `end_time` | time |  |  |  |
+
+Indexes: `plan_hours_plan_idx btree (plan_id)`
+
+#### `app.brands`
+
+Brand definition files (brands/<key>/brand.yaml) loaded at start-up. The files are the source of truth.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `key` | text |  |  | PK |
+| `name` | text |  |  |  |
+| `schema_version` | integer |  |  |  |
+| `definition` | jsonb |  |  |  |
+| `checksum` | bytea |  |  |  |
+| `source` | text |  | `'builtin'` |  |
+| `sort_order` | integer |  | `100` |  |
+| `loaded_at` | timestamptz |  | `now()` |  |
+
+Checks: `CHECK ((source = ANY (ARRAY['builtin', 'custom'])))`
+
+#### `app.devices`
+
+Network devices: routers and access points (RADIUS clients). The address is unique in the whole installation because it is how FreeRADIUS recognizes a UDP device.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `site_id` | uuid |  |  | FK → sites(id) |
+| `brand_key` | text |  |  | FK → brands(key) |
+| `model` | text | yes |  |  |
+| `name` | text |  |  |  |
+| `location_note` | text | yes |  |  |
+| `connection` | text |  | `'udp'` |  |
+| `address` | inet | yes |  |  |
+| `secret_enc` | bytea | yes |  |  |
+| `radsec_certificate_id` | uuid | yes |  | FK → certificates(id) |
+| `coa_address` | inet | yes |  |  |
+| `coa_port` | integer |  | `3799` |  |
+| `allow_older` | boolean |  | `false` |  |
+| `allow_older_confirmed_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `sends_message_authenticator` | boolean | yes |  |  |
+| `feature_overrides` | jsonb |  | `'{}'` |  |
+| `interim_seconds` | integer |  | `300` |  |
+| `enabled` | boolean |  | `true` |  |
+| `last_seen_at` | timestamptz | yes |  |  |
+| `last_accounting_at` | timestamptz | yes |  |  |
+| `last_boot_at` | timestamptz | yes |  |  |
+| `deleted_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `UNIQUE devices_address_idx btree (address) WHERE ((connection = 'udp') AND (deleted_at IS NULL))`; `UNIQUE devices_name_idx btree (tenant_id, lower(name)) WHERE (deleted_at IS NULL)`; `devices_site_idx btree (site_id)`; `devices_brand_idx btree (brand_key)`; `devices_admin_idx btree (allow_older_confirmed_by)`; `UNIQUE devices_radsec_idx btree (radsec_certificate_id) WHERE (radsec_certificate_id IS NOT NULL)`
+
+Checks: `CHECK ((((connection = 'udp') AND (address IS NOT NULL) AND (secret_enc IS NOT NULL)) OR ((connection = 'radsec') AND (radsec_certificate_id IS NOT NULL))))`; `CHECK ((connection = ANY (ARRAY['udp', 'radsec'])))`; `CHECK (((interim_seconds >= 60) AND (interim_seconds <= 3600)))`
+
+#### `app.unknown_devices`
+
+Addresses that tried to talk to the server but are not added yet. Capped at 1000 rows, oldest removed first.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `address` | inet |  |  | PK |
+| `first_seen_at` | timestamptz |  | `now()` |  |
+| `last_seen_at` | timestamptz |  | `now()` |  |
+| `attempts` | bigint |  | `1` |  |
+| `dismissed_at` | timestamptz | yes |  |  |
+
+#### `app.plan_reply_items`
+
+Compiled from plan + brand definition whenever either changes, in the same transaction. FreeRADIUS only reads it.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `plan_id` | uuid |  |  | PK; FK → plans(id), on delete cascade |
+| `brand_key` | text |  |  | PK; FK → brands(key), on delete cascade |
+| `mode` | text |  |  | PK |
+| `packet` | text |  |  | PK |
+| `position` | smallint |  |  | PK |
+| `attribute` | text |  |  |  |
+| `op` | text |  | `':='` |  |
+| `value` | text |  |  |  |
+
+Indexes: `plan_reply_items_brand_idx btree (brand_key)`
+
+Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
+
+#### `app.realm_routes`
+
+Advanced: forward logins of other domains to another RADIUS server.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `realm` | citext |  |  |  |
+| `protocol` | text |  |  |  |
+| `host` | text |  |  |  |
+| `port` | integer |  |  |  |
+| `secret_enc` | bytea | yes |  |  |
+| `certificate_id` | uuid | yes |  | FK → certificates(id) |
+| `strip_realm` | boolean |  | `false` |  |
+| `priority` | smallint |  | `1` |  |
+| `enabled` | boolean |  | `true` |  |
+
+Unique: `(realm, priority)`
+
+Indexes: `realm_routes_tenant_idx btree (tenant_id)`; `realm_routes_cert_idx btree (certificate_id)`
+
+Checks: `CHECK ((protocol = ANY (ARRAY['udp', 'radsec'])))`
+
+### 5.4 Users and directories
+
+```mermaid
+erDiagram
+  directories {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  tenants ||--o{ directories : "tenant_id"
+  directory_groups {
+    uuid id PK
+    uuid directory_id FK
+    uuid plan_id FK
+  }
+  directories ||--o{ directory_groups : "directory_id"
+  plans |o--o{ directory_groups : "plan_id"
+  directory_sync_runs {
+    uuid id PK
+    uuid directory_id FK
+  }
+  directories ||--o{ directory_sync_runs : "directory_id"
+  users {
+    uuid id PK
+    uuid tenant_id FK
+    uuid site_id FK
+    uuid directory_id FK
+    uuid plan_id FK
+  }
+  directories |o--o{ users : "directory_id"
+  plans |o--o{ users : "plan_id"
+  sites |o--o{ users : "site_id"
+  tenants ||--o{ users : "tenant_id"
+  user_credentials {
+    uuid user_id PK,FK
+  }
+  users ||--o| user_credentials : "user_id"
+  user_overrides {
+    uuid user_id PK,FK
+  }
+  users ||--o| user_overrides : "user_id"
+  user_reply_items {
+    uuid user_id PK,FK
+    text brand_key PK,FK
+    text mode PK
+    text packet PK
+    smallint position PK
+  }
+  brands ||--o{ user_reply_items : "brand_key"
+  users ||--o{ user_reply_items : "user_id"
+  allowance_adjustments {
+    uuid id PK
+    uuid user_id FK
+    uuid created_by FK
+  }
+  admins |o--o{ allowance_adjustments : "created_by"
+  users ||--o{ allowance_adjustments : "user_id"
+  user_devices {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+  }
+  users ||--o{ user_devices : "user_id"
+  blocks {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    uuid created_by FK
+  }
+  admins |o--o{ blocks : "created_by"
+  users |o--o{ blocks : "user_id"
+  login_throttle {
+    uuid tenant_id PK,FK
+    text subject PK
+  }
+  portal_sessions {
+    uuid id PK
+    uuid user_id FK
+  }
+  users ||--o{ portal_sessions : "user_id"
+  one_time_tokens {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    uuid admin_id FK
+    uuid guest_request_id FK
+  }
+  admins |o--o{ one_time_tokens : "admin_id"
+  guest_requests |o--o{ one_time_tokens : "guest_request_id"
+  users |o--o{ one_time_tokens : "user_id"
+```
+
+#### `app.directories`
+
+Connections to Active Directory, Google Workspace, Microsoft Entra ID and other LDAP servers.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `kind` | text |  |  |  |
+| `name` | text |  |  |  |
+| `servers` | text[] |  | `'{}'` |  |
+| `base_dn` | text | yes |  |  |
+| `bind_dn` | text | yes |  |  |
+| `bind_password_enc` | bytea | yes |  |  |
+| `client_certificate_enc` | bytea | yes |  |  |
+| `client_key_enc` | bytea | yes |  |  |
+| `ca_certificate` | text | yes |  |  |
+| `domain_joined` | boolean |  | `false` |  |
+| `allowed_domains` | text[] |  | `'{}'` |  |
+| `attribute_map` | jsonb |  | `'{}'` |  |
+| `sync_interval_seconds` | integer |  | `3600` |  |
+| `cache_seconds` | integer |  | `300` |  |
+| `enabled` | boolean |  | `true` |  |
+| `last_sync_at` | timestamptz | yes |  |  |
+| `last_error` | text | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(tenant_id, name)`
+
+Checks: `CHECK ((kind = ANY (ARRAY['active_directory', 'google', 'entra_ds', 'entra_certificate', 'ldap'])))`
+
+#### `app.directory_groups`
+
+Groups and OUs found in a directory, the plan each one gives, and whether it is on the allowed list. If a user matches several, plans.priority decides.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `directory_id` | uuid |  |  | FK → directories(id), on delete cascade |
+| `external_id` | text |  |  |  |
+| `dn` | text | yes |  |  |
+| `name` | text |  |  |  |
+| `is_ou` | boolean |  | `false` |  |
+| `allowed` | boolean |  | `false` |  |
+| `plan_id` | uuid | yes |  | FK → plans(id), on delete set null |
+
+Unique: `(directory_id, external_id)`
+
+Indexes: `directory_groups_plan_idx btree (plan_id)`
+
+#### `app.directory_sync_runs`
+
+History behind Last sync and Sync now.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `directory_id` | uuid |  |  | FK → directories(id), on delete cascade |
+| `started_at` | timestamptz |  | `now()` |  |
+| `finished_at` | timestamptz | yes |  |  |
+| `status` | text |  | `'running'` |  |
+| `added` | integer |  | `0` |  |
+| `updated` | integer |  | `0` |  |
+| `removed` | integer |  | `0` |  |
+| `error` | text | yes |  |  |
+
+Indexes: `directory_sync_runs_idx btree (directory_id, started_at DESC)`
+
+Checks: `CHECK ((status = ANY (ARRAY['running', 'done', 'failed'])))`
+
+#### `app.users`
+
+Everyone and everything that can connect. Vouchers and password-less devices are users too, so plans, usage and history work the same for all. deleted_at supports Undo; rows are purged after 24 hours.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `kind` | text |  | `'person'` |  |
+| `username` | citext |  |  |  |
+| `full_name` | text | yes |  |  |
+| `email` | citext | yes |  |  |
+| `phone` | text | yes |  |  |
+| `language` | text | yes |  |  |
+| `site_id` | uuid | yes |  | FK → sites(id), on delete set null |
+| `directory_id` | uuid | yes |  | FK → directories(id), on delete cascade |
+| `external_id` | text | yes |  |  |
+| `directory_state` | text | yes |  |  |
+| `plan_id` | uuid | yes |  | FK → plans(id) |
+| `plan_source` | text |  | `'manual'` |  |
+| `status` | text |  | `'active'` |  |
+| `paused_until` | timestamptz | yes |  |  |
+| `expires_at` | timestamptz | yes |  |  |
+| `first_login_at` | timestamptz | yes |  |  |
+| `last_login_at` | timestamptz | yes |  |  |
+| `failed_logins` | integer |  | `0` |  |
+| `locked_until` | timestamptz | yes |  |  |
+| `notes` | text | yes |  |  |
+| `deleted_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `(directory_id, external_id)`
+
+Indexes: `UNIQUE users_username_idx btree (tenant_id, username) WHERE (deleted_at IS NULL)`; `users_plan_idx btree (plan_id)`; `users_site_idx btree (site_id)`; `users_expiry_idx btree (expires_at) WHERE (deleted_at IS NULL)`; `users_search_idx gin (((((((username) \|\| ' ') \|\| COALESCE(full_name, '')) \|\| ' ') \|\| COALESCE((email), ''))) gin_trgm_ops)`
+
+Checks: `CHECK ((directory_state = ANY (ARRAY['ok', 'disabled', 'locked', 'expired', 'password_expired', 'missing'])))`; `CHECK ((kind = ANY (ARRAY['person', 'guest', 'voucher', 'mac_device'])))`; `CHECK ((plan_source = ANY (ARRAY['manual', 'directory', 'default'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused', 'disabled'])))`
+
+#### `app.user_credentials`
+
+Login secrets for local users. A chosen password is stored only as a hash. generated_secret_enc holds system-made codes (vouchers, VPN password for older CHAP devices), encrypted.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
+| `nt_hash_enc` | bytea | yes |  |  |
+| `pbkdf2_sha256` | text | yes |  |  |
+| `generated_secret_enc` | bytea | yes |  |  |
+| `must_change` | boolean |  | `false` |  |
+| `changed_at` | timestamptz |  | `now()` |  |
+
+#### `app.user_overrides`
+
+Personal limits that replace the plan's limits. NULL means use the plan; names in unlimited remove that limit.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
+| `down_kbps` | integer | yes |  |  |
+| `up_kbps` | integer | yes |  |  |
+| `data_limit_bytes` | bigint | yes |  |  |
+| `time_limit_seconds` | bigint | yes |  |  |
+| `max_devices` | integer | yes |  |  |
+| `vlan_id` | integer | yes |  |  |
+| `unlimited` | text[] |  | `'{}'` |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Checks: `CHECK ((data_limit_bytes > 0))`; `CHECK ((down_kbps > 0))`; `CHECK ((max_devices > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((up_kbps > 0))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
+
+#### `app.user_reply_items`
+
+Same as plan_reply_items, only for users with personal limits.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
+| `brand_key` | text |  |  | PK; FK → brands(key), on delete cascade |
+| `mode` | text |  |  | PK |
+| `packet` | text |  |  | PK |
+| `position` | smallint |  |  | PK |
+| `attribute` | text |  |  |  |
+| `op` | text |  | `':='` |  |
+| `value` | text |  |  |  |
+
+Indexes: `user_reply_items_brand_idx btree (brand_key)`
+
+Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
+
+#### `app.allowance_adjustments`
+
+Add 1 GB more and Reset this month's usage. Usage history itself is never changed.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `user_id` | uuid |  |  | FK → users(id), on delete cascade |
+| `kind` | text |  |  |  |
+| `amount` | bigint | yes |  |  |
+| `period_start` | timestamptz |  |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `allowance_adjustments_user_idx btree (user_id, period_start)`; `allowance_adjustments_admin_idx btree (created_by)`
+
+Checks: `CHECK (((kind = 'reset_usage') = (amount IS NULL)))`; `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_usage'])))`
+
+#### `app.user_devices`
+
+Phones, laptops, printers and so on. may_skip_login = connects by its address without a password (printers, or Register my device).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `user_id` | uuid |  |  | FK → users(id), on delete cascade |
+| `mac` | macaddr |  |  |  |
+| `label` | text | yes |  |  |
+| `device_type` | text | yes |  |  |
+| `source` | text |  |  |  |
+| `may_skip_login` | boolean |  | `false` |  |
+| `is_random_mac` | boolean | yes | `generated` |  |
+| `remembered_until` | timestamptz | yes |  |  |
+| `last_seen_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(user_id, mac)`
+
+Indexes: `UNIQUE user_devices_login_idx btree (tenant_id, mac) WHERE may_skip_login`; `user_devices_mac_idx btree (tenant_id, mac)`
+
+Checks: `CHECK ((source = ANY (ARRAY['admin', 'import', 'self_registered', 'seen'])))`
+
+#### `app.blocks`
+
+Block list for users and devices.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
+| `mac` | macaddr | yes |  |  |
+| `reason` | text | yes |  |  |
+| `blocked_until` | timestamptz | yes |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `UNIQUE blocks_mac_idx btree (tenant_id, mac) WHERE (mac IS NOT NULL)`; `UNIQUE blocks_user_idx btree (user_id) WHERE (user_id IS NOT NULL)`; `blocks_admin_idx btree (created_by)`
+
+Checks: `CHECK ((num_nonnulls(user_id, mac) = 1))`
+
+#### `app.login_throttle`
+
+Recent wrong passwords per user name and per device address (subject = user:… or mac:…). Slows down password guessing.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `tenant_id` | uuid |  |  | PK; FK → tenants(id), on delete cascade |
+| `subject` | text |  |  | PK |
+| `window_start` | timestamptz |  |  |  |
+| `failures` | integer |  | `0` |  |
+| `blocked_until` | timestamptz | yes |  |  |
+
+#### `app.portal_sessions`
+
+Sign-ins to the My account pages.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `user_id` | uuid |  |  | FK → users(id), on delete cascade |
+| `token_hash` | bytea |  |  |  |
+| `csrf_hash` | bytea |  |  |  |
+| `ip` | inet | yes |  |  |
+| `expires_at` | timestamptz |  |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(token_hash)`
+
+Indexes: `portal_sessions_user_idx btree (user_id)`
+
+#### `app.one_time_tokens`
+
+Short-lived links and codes sent by email or SMS. Only hashes are stored.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `purpose` | text |  |  |  |
+| `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
+| `admin_id` | uuid | yes |  | FK → admins(id), on delete cascade |
+| `guest_request_id` | uuid | yes |  | FK → guest_requests(id), on delete cascade |
+| `token_hash` | bytea |  |  |  |
+| `attempts` | smallint |  | `0` |  |
+| `expires_at` | timestamptz |  |  |  |
+| `used_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(token_hash)`
+
+Indexes: `one_time_tokens_tenant_idx btree (tenant_id)`; `one_time_tokens_user_idx btree (user_id)`; `one_time_tokens_admin_idx btree (admin_id)`; `one_time_tokens_guest_idx btree (guest_request_id)`
+
+Checks: `CHECK ((purpose = ANY (ARRAY['password_reset', 'admin_password_reset', 'admin_invite', 'guest_code', 'sponsor_approval', 'device_setup'])))`
+
+### 5.5 Vouchers, sales and guests
+
+```mermaid
+erDiagram
+  voucher_batches {
+    uuid id PK
+    uuid tenant_id FK
+    uuid plan_id FK
+    uuid site_id FK
+    uuid created_by FK
+  }
+  admins |o--o{ voucher_batches : "created_by"
+  plans ||--o{ voucher_batches : "plan_id"
+  sites |o--o{ voucher_batches : "site_id"
+  vouchers {
+    uuid user_id PK,FK
+    uuid batch_id FK
+  }
+  voucher_batches ||--o{ vouchers : "batch_id"
+  users ||--o| vouchers : "user_id"
+  sales {
+    uuid id PK
+    uuid tenant_id FK
+    uuid plan_id FK
+    uuid user_id FK
+    uuid site_id FK
+    uuid refunds_sale_id FK
+    uuid sold_by FK
+  }
+  plans |o--o{ sales : "plan_id"
+  sales |o--o{ sales : "refunds_sale_id"
+  sites |o--o{ sales : "site_id"
+  admins |o--o{ sales : "sold_by"
+  users |o--o{ sales : "user_id"
+  guest_pages {
+    uuid id PK
+    uuid tenant_id FK
+    uuid site_id FK
+    uuid logo_file_id FK
+    uuid background_file_id FK
+    uuid signup_plan_id FK
+  }
+  files |o--o{ guest_pages : "background_file_id"
+  files |o--o{ guest_pages : "logo_file_id"
+  plans |o--o{ guest_pages : "signup_plan_id"
+  sites |o--o{ guest_pages : "site_id"
+  guest_page_texts {
+    uuid id PK
+    uuid guest_page_id FK
+  }
+  guest_pages ||--o{ guest_page_texts : "guest_page_id"
+  allowed_sites {
+    uuid id PK
+    uuid guest_page_id FK
+  }
+  guest_pages ||--o{ allowed_sites : "guest_page_id"
+  guest_requests {
+    uuid id PK
+    uuid tenant_id FK
+    uuid guest_page_id FK
+    uuid user_id FK
+  }
+  guest_pages ||--o{ guest_requests : "guest_page_id"
+  users |o--o{ guest_requests : "user_id"
+  consents {
+    uuid id PK
+    uuid tenant_id FK
+    uuid text_id FK
+    uuid user_id FK
+  }
+  guest_page_texts ||--o{ consents : "text_id"
+  users |o--o{ consents : "user_id"
+```
+
+#### `app.voucher_batches`
+
+One Create vouchers action.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `plan_id` | uuid |  |  | FK → plans(id) |
+| `site_id` | uuid | yes |  | FK → sites(id), on delete set null |
+| `name` | text |  |  |  |
+| `quantity` | integer |  |  |  |
+| `code_length` | smallint |  | `8` |  |
+| `valid_for_seconds` | bigint | yes |  |  |
+| `valid_from` | text |  | `'first_login'` |  |
+| `use_before` | timestamptz | yes |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `voucher_batches_tenant_idx btree (tenant_id, created_at DESC)`; `voucher_batches_plan_idx btree (plan_id)`; `voucher_batches_site_idx btree (site_id)`; `voucher_batches_admin_idx btree (created_by)`
+
+Checks: `CHECK (((code_length >= 6) AND (code_length <= 16)))`; `CHECK (((quantity >= 1) AND (quantity <= 5000)))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`
+
+#### `app.vouchers`
+
+Voucher details. The code is the user name of the linked users row.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
+| `batch_id` | uuid |  |  | FK → voucher_batches(id), on delete cascade |
+| `serial` | integer |  |  |  |
+| `status` | text |  | `'unused'` |  |
+| `printed_at` | timestamptz | yes |  |  |
+
+Unique: `(batch_id, serial)`
+
+Indexes: `vouchers_status_idx btree (batch_id, status)`
+
+Checks: `CHECK ((status = ANY (ARRAY['unused', 'in_use', 'expired', 'cancelled'])))`
+
+#### `app.sales`
+
+Prepaid sales for the sales report. Amounts are in the smallest currency unit. A refund is a negative sale.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `plan_id` | uuid | yes |  | FK → plans(id), on delete set null |
+| `user_id` | uuid | yes |  | FK → users(id), on delete set null |
+| `site_id` | uuid | yes |  | FK → sites(id), on delete set null |
+| `description` | text |  |  |  |
+| `amount_minor` | bigint |  |  |  |
+| `currency` | char(3) |  |  |  |
+| `method` | text |  | `'cash'` |  |
+| `refunds_sale_id` | uuid | yes |  | FK → sales(id) |
+| `sold_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `sold_at` | timestamptz |  | `now()` |  |
+
+Indexes: `sales_tenant_idx btree (tenant_id, sold_at DESC)`; `sales_plan_idx btree (plan_id)`; `sales_user_idx btree (user_id)`; `sales_site_idx btree (site_id)`; `sales_admin_idx btree (sold_by)`; `sales_refund_idx btree (refunds_sale_id)`
+
+#### `app.guest_pages`
+
+Look and rules of the guest login page. site_id NULL is the default page.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `site_id` | uuid | yes |  | FK → sites(id), on delete cascade |
+| `host_name` | text | yes |  |  |
+| `logo_file_id` | uuid | yes |  | FK → files(id), on delete set null |
+| `background_file_id` | uuid | yes |  | FK → files(id), on delete set null |
+| `primary_color` | text |  | `'#0F766E'` |  |
+| `methods` | text[] |  | `'{account,voucher}'` |  |
+| `signup_plan_id` | uuid | yes |  | FK → plans(id), on delete set null |
+| `sponsor_domains` | text[] |  | `'{}'` |  |
+| `remember_device_days` | integer | yes |  |  |
+| `require_terms` | boolean |  | `true` |  |
+| `require_consent` | boolean |  | `true` |  |
+| `redirect_url` | text | yes |  |  |
+
+Unique: `NULLS NOT DISTINCT (tenant_id, site_id)`
+
+Indexes: `guest_pages_site_idx btree (site_id)`; `guest_pages_logo_idx btree (logo_file_id)`; `guest_pages_bg_idx btree (background_file_id)`; `guest_pages_plan_idx btree (signup_plan_id)`
+
+#### `app.guest_page_texts`
+
+Editable texts per language. A change creates a new version, so each consent points to the exact text that was shown.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `guest_page_id` | uuid |  |  | FK → guest_pages(id), on delete cascade |
+| `language` | text |  |  |  |
+| `version` | integer |  | `1` |  |
+| `title` | text |  |  |  |
+| `welcome` | text | yes |  |  |
+| `terms` | text | yes |  |  |
+| `privacy_notice` | text | yes |  |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `(guest_page_id, language, version)`
+
+#### `app.allowed_sites`
+
+Sites guests may reach before logging in (walled garden).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `guest_page_id` | uuid |  |  | FK → guest_pages(id), on delete cascade |
+| `host` | text |  |  |  |
+| `reason` | text |  |  |  |
+| `is_automatic` | boolean |  | `true` |  |
+
+Unique: `(guest_page_id, host)`
+
+#### `app.guest_requests`
+
+Guests asking for access by SMS code, email code or employee approval.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `guest_page_id` | uuid |  |  | FK → guest_pages(id), on delete cascade |
+| `method` | text |  |  |  |
+| `full_name` | text | yes |  |  |
+| `contact` | text |  |  |  |
+| `sponsor_email` | citext | yes |  |  |
+| `mac` | macaddr | yes |  |  |
+| `status` | text |  | `'pending'` |  |
+| `user_id` | uuid | yes |  | FK → users(id), on delete set null |
+| `decided_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `guest_requests_tenant_idx btree (tenant_id, status, created_at DESC)`; `guest_requests_page_idx btree (guest_page_id)`; `guest_requests_user_idx btree (user_id)`
+
+Checks: `CHECK ((method = ANY (ARRAY['sms', 'email', 'sponsor'])))`; `CHECK ((status = ANY (ARRAY['pending', 'approved', 'rejected', 'expired'])))`
+
+#### `app.consents`
+
+Proof that a guest accepted the terms and the privacy notice.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `text_id` | uuid |  |  | FK → guest_page_texts(id) |
+| `user_id` | uuid | yes |  | FK → users(id), on delete set null |
+| `mac` | macaddr | yes |  |  |
+| `ip` | inet | yes |  |  |
+| `accepted_at` | timestamptz |  | `now()` |  |
+
+Indexes: `consents_tenant_idx btree (tenant_id, accepted_at DESC)`; `consents_user_idx btree (user_id)`; `consents_text_idx btree (text_id)`
+
+### 5.6 Certificates
+
+```mermaid
+erDiagram
+  certificate_authorities {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  tenants ||--o{ certificate_authorities : "tenant_id"
+  certificates {
+    uuid id PK
+    uuid tenant_id FK
+    uuid ca_id FK
+    uuid user_id FK
+    uuid user_device_id FK
+  }
+  certificate_authorities |o--o{ certificates : "ca_id"
+  user_devices |o--o{ certificates : "user_device_id"
+  users |o--o{ certificates : "user_id"
+```
+
+#### `app.certificate_authorities`
+
+The built-in certificate authority, and outside ones we trust for logins (AD Certificate Services, Intune, Google).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `kind` | text |  |  |  |
+| `name` | text |  |  |  |
+| `certificate_pem` | text |  |  |  |
+| `private_key_enc` | bytea | yes |  |  |
+| `crl_pem` | text | yes |  |  |
+| `crl_url` | text | yes |  |  |
+| `ocsp_url` | text | yes |  |  |
+| `next_serial` | numeric |  | `1` |  |
+| `not_after` | timestamptz |  |  |  |
+| `is_active` | boolean |  | `true` |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Indexes: `certificate_authorities_tenant_idx btree (tenant_id)`
+
+Checks: `CHECK (((kind = 'external') OR (private_key_enc IS NOT NULL)))`; `CHECK ((kind = ANY (ARRAY['builtin', 'external'])))`
+
+#### `app.certificates`
+
+All certificates. The Wi-Fi certificate and the web page certificate are always separate rows. private_key_enc of user certificates is erased after download.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `ca_id` | uuid | yes |  | FK → certificate_authorities(id) |
+| `purpose` | text |  |  |  |
+| `source` | text |  |  |  |
+| `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
+| `user_device_id` | uuid | yes |  | FK → user_devices(id), on delete set null |
+| `common_name` | text |  |  |  |
+| `alt_names` | text[] |  | `'{}'` |  |
+| `serial` | numeric | yes |  |  |
+| `fingerprint_sha256` | bytea |  |  |  |
+| `certificate_pem` | text |  |  |  |
+| `private_key_enc` | bytea | yes |  |  |
+| `not_before` | timestamptz |  |  |  |
+| `not_after` | timestamptz |  |  |  |
+| `is_active` | boolean |  | `true` |  |
+| `revoked_at` | timestamptz | yes |  |  |
+| `revoke_reason` | text | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(ca_id, serial)`; `(fingerprint_sha256)`
+
+Indexes: `certificates_tenant_idx btree (tenant_id, purpose)`; `certificates_user_idx btree (user_id)`; `certificates_device_idx btree (user_device_id)`; `certificates_expiry_idx btree (not_after) WHERE (is_active AND (revoked_at IS NULL))`
+
+Checks: `CHECK ((purpose = ANY (ARRAY['wifi_server', 'web', 'guest_page', 'radsec_server', 'radsec_device', 'user', 'device'])))`; `CHECK ((source = ANY (ARRAY['builtin', 'self_signed', 'lets_encrypt', 'uploaded'])))`
+
+### 5.7 Sessions, usage and logins (written by FreeRADIUS)
+
+```mermaid
+erDiagram
+  radacct {
+    bigint radacctid PK
+  }
+  tenants |o..o{ radacct : "id only"
+  sites |o..o{ radacct : "id only"
+  devices |o..o{ radacct : "id only"
+  users |o..o{ radacct : "id only"
+  plans |o..o{ radacct : "id only"
+  radacct_archive {
+    bigint radacctid PK
+    timestamptz acctstarttime PK
+  }
+  tenants |o..o{ radacct_archive : "id only"
+  users |o..o{ radacct_archive : "id only"
+  usage_hourly {
+    uuid user_id PK
+    timestamptz hour_start PK
+    uuid device_id PK
+  }
+  users |o..o{ usage_hourly : "id only"
+  devices |o..o{ usage_hourly : "id only"
+  usage_daily {
+    uuid user_id PK
+    date day PK
+    uuid site_id PK
+    uuid plan_id PK
+  }
+  users |o..o{ usage_daily : "id only"
+  plans |o..o{ usage_daily : "id only"
+  sites |o..o{ usage_daily : "id only"
+  usage_totals {
+    uuid user_id PK,FK
+  }
+  users ||--o| usage_totals : "user_id"
+  login_events {
+    bigint id PK
+    timestamptz at PK
+  }
+  users |o..o{ login_events : "id only"
+  devices |o..o{ login_events : "id only"
+  eap_attempts {
+    uuid device_id PK
+    text mac PK
+  }
+  devices |o..o{ eap_attempts : "id only"
+  radippool {
+    bigint id PK
+  }
+  ip_pools |o..o{ radippool : "id only"
+  device_commands {
+    uuid id PK
+    uuid tenant_id FK
+    uuid device_id FK
+    uuid requested_by FK
+  }
+  devices ||--o{ device_commands : "device_id"
+  admins |o--o{ device_commands : "requested_by"
+  connection_records {
+    bigint id PK
+    timestamptz started_at PK
+  }
+  tenants |o..o{ connection_records : "id only"
+```
+
+#### `radius.radacct`
+
+Live and recent sessions: the standard FreeRADIUS table plus our ids, stamped at login. Octets are 64-bit (Gigawords already added). No FK, so an accounting packet is never refused. Closed sessions move to radacct_archive after 62 days.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `radacctid` | bigint |  | `identity` | PK |
+| `acctsessionid` | text |  |  |  |
+| `acctuniqueid` | text |  |  |  |
+| `username` | text | yes |  |  |
+| `realm` | text | yes |  |  |
+| `nasipaddress` | inet |  |  |  |
+| `nasportid` | text | yes |  |  |
+| `nasporttype` | text | yes |  |  |
+| `acctstarttime` | timestamptz | yes |  |  |
+| `acctupdatetime` | timestamptz | yes |  |  |
+| `acctstoptime` | timestamptz | yes |  |  |
+| `acctinterval` | bigint | yes |  |  |
+| `acctsessiontime` | bigint | yes |  |  |
+| `acctauthentic` | text | yes |  |  |
+| `connectinfo_start` | text | yes |  |  |
+| `connectinfo_stop` | text | yes |  |  |
+| `acctinputoctets` | bigint | yes |  |  |
+| `acctoutputoctets` | bigint | yes |  |  |
+| `calledstationid` | text | yes |  |  |
+| `callingstationid` | text | yes |  |  |
+| `acctterminatecause` | text | yes |  |  |
+| `servicetype` | text | yes |  |  |
+| `framedprotocol` | text | yes |  |  |
+| `framedipaddress` | inet | yes |  |  |
+| `framedipv6address` | inet | yes |  |  |
+| `framedipv6prefix` | inet | yes |  |  |
+| `framedinterfaceid` | text | yes |  |  |
+| `delegatedipv6prefix` | inet | yes |  |  |
+| `class` | text | yes |  |  |
+| `tenant_id` | uuid | yes |  |  |
+| `site_id` | uuid | yes |  |  |
+| `device_id` | uuid | yes |  |  |
+| `user_id` | uuid | yes |  |  |
+| `plan_id` | uuid | yes |  |  |
+| `speed_mode` | text |  | `'normal'` |  |
+| `closed_by` | text | yes |  |  |
+
+Unique: `(acctuniqueid)`
+
+Indexes: `radacct_active_idx btree (tenant_id, user_id) WHERE (acctstoptime IS NULL)`; `radacct_bulk_close btree (nasipaddress, acctstarttime) WHERE (acctstoptime IS NULL)`; `radacct_stale_idx btree (acctupdatetime) WHERE (acctstoptime IS NULL)`; `radacct_user_idx btree (user_id, acctstarttime DESC)`; `radacct_tenant_idx btree (tenant_id, acctstarttime DESC)`; `radacct_mac_idx btree (tenant_id, callingstationid, acctstarttime DESC)`; `radacct_class_idx btree (class)`
+
+#### `radius.radacct_archive`
+
+Older sessions in monthly partitions. Clean-up drops whole partitions.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `radacctid` | bigint |  |  | PK |
+| `acctsessionid` | text |  |  |  |
+| `acctuniqueid` | text |  |  |  |
+| `username` | text | yes |  |  |
+| `realm` | text | yes |  |  |
+| `nasipaddress` | inet |  |  |  |
+| `nasportid` | text | yes |  |  |
+| `nasporttype` | text | yes |  |  |
+| `acctstarttime` | timestamptz |  |  | PK |
+| `acctupdatetime` | timestamptz | yes |  |  |
+| `acctstoptime` | timestamptz | yes |  |  |
+| `acctinterval` | bigint | yes |  |  |
+| `acctsessiontime` | bigint | yes |  |  |
+| `acctauthentic` | text | yes |  |  |
+| `connectinfo_start` | text | yes |  |  |
+| `connectinfo_stop` | text | yes |  |  |
+| `acctinputoctets` | bigint | yes |  |  |
+| `acctoutputoctets` | bigint | yes |  |  |
+| `calledstationid` | text | yes |  |  |
+| `callingstationid` | text | yes |  |  |
+| `acctterminatecause` | text | yes |  |  |
+| `servicetype` | text | yes |  |  |
+| `framedprotocol` | text | yes |  |  |
+| `framedipaddress` | inet | yes |  |  |
+| `framedipv6address` | inet | yes |  |  |
+| `framedipv6prefix` | inet | yes |  |  |
+| `framedinterfaceid` | text | yes |  |  |
+| `delegatedipv6prefix` | inet | yes |  |  |
+| `class` | text | yes |  |  |
+| `tenant_id` | uuid | yes |  |  |
+| `site_id` | uuid | yes |  |  |
+| `device_id` | uuid | yes |  |  |
+| `user_id` | uuid | yes |  |  |
+| `plan_id` | uuid | yes |  |  |
+| `speed_mode` | text |  | `'normal'` |  |
+| `closed_by` | text | yes |  |  |
+
+Indexes: `radacct_archive_user_idx btree (user_id, acctstarttime DESC)`; `radacct_archive_tenant_idx btree (tenant_id, acctstarttime DESC)`; `radacct_archive_mac_idx btree (tenant_id, callingstationid, acctstarttime DESC)`
+
+#### `radius.usage_hourly`
+
+Usage added per local hour each time a device reports. Allowances are summed from here, so a session that crosses a reset is split correctly. Kept 93 days.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK |
+| `hour_start` | timestamptz |  |  | PK |
+| `device_id` | uuid |  |  | PK |
+| `tenant_id` | uuid |  |  |  |
+| `site_id` | uuid | yes |  |  |
+| `plan_id` | uuid | yes |  |  |
+| `bytes_in` | bigint |  | `0` |  |
+| `bytes_out` | bigint |  | `0` |  |
+| `seconds` | bigint |  | `0` |  |
+
+Indexes: `usage_hourly_tenant_idx btree (tenant_id, hour_start)`
+
+#### `radius.usage_daily`
+
+Daily totals for reports and long history, in the organization time zone. Built from usage_hourly.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK |
+| `day` | date |  |  | PK |
+| `site_id` | uuid |  |  | PK |
+| `plan_id` | uuid |  |  | PK |
+| `tenant_id` | uuid |  |  |  |
+| `bytes_in` | bigint |  | `0` |  |
+| `bytes_out` | bigint |  | `0` |  |
+| `seconds` | bigint |  | `0` |  |
+| `sessions` | integer |  | `0` |  |
+
+Indexes: `usage_daily_tenant_idx btree (tenant_id, day)`
+
+#### `radius.usage_totals`
+
+Lifetime totals, for plans with a one-time (total) allowance. Not affected by history clean-up.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
+| `bytes_total` | bigint |  | `0` |  |
+| `seconds_total` | bigint |  | `0` |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+#### `radius.login_events`
+
+Every sign-in attempt with a reason code that the interface turns into plain words. Replaces radpostauth and never stores passwords. No FK. Monthly partitions.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | bigint |  | `identity` | PK |
+| `at` | timestamptz |  | `now()` | PK |
+| `tenant_id` | uuid | yes |  |  |
+| `site_id` | uuid | yes |  |  |
+| `device_id` | uuid | yes |  |  |
+| `user_id` | uuid | yes |  |  |
+| `username` | text | yes |  |  |
+| `mac` | text | yes |  |  |
+| `method` | text | yes |  |  |
+| `accepted` | boolean |  |  |  |
+| `reason_code` | text |  |  |  |
+| `technical_detail` | text | yes |  |  |
+| `source` | text |  | `'radius'` |  |
+
+Indexes: `login_events_tenant_idx btree (tenant_id, at DESC)`; `login_events_failed_idx btree (tenant_id, at DESC) WHERE (NOT accepted)`; `login_events_user_idx btree (user_id, at DESC)`; `login_events_name_idx btree (tenant_id, username, at DESC)`; `login_events_mac_idx btree (tenant_id, mac, at DESC)`
+
+#### `radius.eap_attempts`
+
+Secure Wi-Fi logins that have started but not finished. A row older than 60 seconds becomes a failed login "The device did not trust the Wi-Fi certificate" (probable). Short-lived, so not logged to disk.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `device_id` | uuid |  |  | PK |
+| `mac` | text |  |  | PK |
+| `tenant_id` | uuid |  |  |  |
+| `username` | text | yes |  |  |
+| `started_at` | timestamptz |  | `now()` |  |
+
+Indexes: `eap_attempts_started_idx btree (started_at)`
+
+#### `radius.radippool`
+
+Standard FreeRADIUS table for rlm_sqlippool. Filled from ip_pools (pool_name = ip_pools.id).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | bigint |  | `identity` | PK |
+| `pool_name` | text |  |  |  |
+| `framedipaddress` | inet |  |  |  |
+| `nasipaddress` | text |  | `''` |  |
+| `pool_key` | text |  | `''` |  |
+| `calledstationid` | text |  | `''` |  |
+| `callingstationid` | text |  | `''` |  |
+| `expiry_time` | timestamp |  | `now()` |  |
+| `username` | text | yes | `''` |  |
+
+Indexes: `radippool_poolname_expire btree (pool_name, expiry_time)`; `radippool_framedipaddress btree (framedipaddress)`; `radippool_nasip_poolkey_ipaddress btree (nasipaddress, pool_key, framedipaddress)`
+
+#### `radius.device_commands`
+
+Disconnect and Change speed now requests, with the device's answer.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `device_id` | uuid |  |  | FK → devices(id), on delete cascade |
+| `radacctid` | bigint | yes |  |  |
+| `kind` | text |  |  |  |
+| `cause` | text |  |  |  |
+| `requested_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `status` | text |  | `'pending'` |  |
+| `error_cause` | text | yes |  |  |
+| `attempts` | smallint |  | `0` |  |
+| `created_at` | timestamptz |  | `now()` |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+Indexes: `device_commands_pending_idx btree (created_at) WHERE (status = 'pending')`; `device_commands_tenant_idx btree (tenant_id, created_at DESC)`; `device_commands_device_idx btree (device_id)`; `device_commands_admin_idx btree (requested_by)`
+
+Checks: `CHECK ((kind = ANY (ARRAY['disconnect', 'change_speed'])))`; `CHECK ((status = ANY (ARRAY['pending', 'accepted', 'refused', 'no_answer', 'not_supported'])))`
+
+#### `radius.connection_records`
+
+Legal record of who used which IP address, from which device and when. Insert-only and hash-chained, so edits are detected. Text is copied in, because users may be deleted later. No FK.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | bigint |  | `identity` | PK |
+| `started_at` | timestamptz |  |  | PK |
+| `ended_at` | timestamptz | yes |  |  |
+| `tenant_id` | uuid |  |  |  |
+| `username` | text | yes |  |  |
+| `person_label` | text | yes |  |  |
+| `contact` | text | yes |  |  |
+| `mac` | text | yes |  |  |
+| `ip` | inet | yes |  |  |
+| `ipv6` | inet | yes |  |  |
+| `device_name` | text | yes |  |  |
+| `site_name` | text | yes |  |  |
+| `previous_hash` | bytea |  |  |  |
+| `record_hash` | bytea |  |  |  |
+
+Indexes: `connection_records_ip_idx btree (tenant_id, ip, started_at)`; `connection_records_user_idx btree (tenant_id, username, started_at)`
+
+### 5.8 Messages, alerts, reports, imports and privacy
+
+```mermaid
+erDiagram
+  message_providers {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  message_templates {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  messages {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+  }
+  users |o--o{ messages : "user_id"
+  alert_rules {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  alerts {
+    uuid id PK
+    uuid tenant_id FK
+  }
+  push_subscriptions {
+    uuid id PK
+    uuid admin_id FK
+  }
+  admins ||--o{ push_subscriptions : "admin_id"
+  scheduled_reports {
+    uuid id PK
+    uuid tenant_id FK
+    uuid created_by FK
+  }
+  admins |o--o{ scheduled_reports : "created_by"
+  bulk_operations {
+    uuid id PK
+    uuid tenant_id FK
+    uuid source_file_id FK
+    uuid created_by FK
+  }
+  admins |o--o{ bulk_operations : "created_by"
+  files |o--o{ bulk_operations : "source_file_id"
+  privacy_requests {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    uuid requested_by FK
+  }
+  admins |o--o{ privacy_requests : "requested_by"
+  users |o--o{ privacy_requests : "user_id"
+```
+
+#### `app.message_providers`
+
+Email (SMTP), SMS, WhatsApp and Telegram connections. provider_key picks the plug-in.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `channel` | text |  |  |  |
+| `provider_key` | text |  |  |  |
+| `config` | jsonb |  | `'{}'` |  |
+| `credentials_enc` | bytea | yes |  |  |
+| `enabled` | boolean |  | `true` |  |
+| `last_test_at` | timestamptz | yes |  |  |
+| `last_test_ok` | boolean | yes |  |  |
+
+Indexes: `UNIQUE message_providers_one btree (tenant_id, channel) NULLS NOT DISTINCT WHERE enabled`
+
+Checks: `CHECK ((channel = ANY (ARRAY['email', 'sms', 'whatsapp', 'telegram'])))`
+
+#### `app.message_templates`
+
+Message texts the admin has edited. If there is no row, the built-in text is used.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `event` | text |  |  |  |
+| `channel` | text |  |  |  |
+| `language` | text |  |  |  |
+| `subject` | text | yes |  |  |
+| `body` | text |  |  |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `(tenant_id, event, channel, language)`
+
+#### `app.messages`
+
+Log of sent messages, without their content. dedupe_key stops the 80% notice from being sent twice in one period.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
+| `event` | text |  |  |  |
+| `channel` | text |  |  |  |
+| `recipient` | text |  |  |  |
+| `dedupe_key` | text | yes |  |  |
+| `status` | text |  | `'queued'` |  |
+| `error` | text | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+| `sent_at` | timestamptz | yes |  |  |
+
+Indexes: `UNIQUE messages_dedupe_idx btree (dedupe_key) WHERE (dedupe_key IS NOT NULL)`; `messages_tenant_idx btree (tenant_id, created_at DESC)`; `messages_user_idx btree (user_id)`
+
+Checks: `CHECK ((status = ANY (ARRAY['queued', 'sent', 'failed'])))`
+
+#### `app.alert_rules`
+
+Which problems are reported, to whom and how.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `alert_key` | text |  |  |  |
+| `channels` | text[] |  | `'{email}'` |  |
+| `recipients` | text[] |  | `'{}'` |  |
+| `threshold` | jsonb | yes |  |  |
+| `enabled` | boolean |  | `true` |  |
+
+Unique: `NULLS NOT DISTINCT (tenant_id, alert_key)`
+
+#### `app.alerts`
+
+Open and past problems. One open alert per problem, so nobody is flooded.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid | yes |  | FK → tenants(id), on delete cascade |
+| `alert_key` | text |  |  |  |
+| `subject` | text |  | `''` |  |
+| `severity` | text |  |  |  |
+| `detail` | jsonb |  | `'{}'` |  |
+| `opened_at` | timestamptz |  | `now()` |  |
+| `notified_at` | timestamptz | yes |  |  |
+| `resolved_at` | timestamptz | yes |  |  |
+
+Indexes: `UNIQUE alerts_open_idx btree (tenant_id, alert_key, subject) NULLS NOT DISTINCT WHERE (resolved_at IS NULL)`
+
+Checks: `CHECK ((severity = ANY (ARRAY['info', 'warning', 'critical'])))`
+
+#### `app.push_subscriptions`
+
+Phones and browsers of admins that receive alert notifications (PWA).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `admin_id` | uuid |  |  | FK → admins(id), on delete cascade |
+| `endpoint` | text |  |  |  |
+| `keys_enc` | bytea |  |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `(endpoint)`
+
+Indexes: `push_subscriptions_admin_idx btree (admin_id)`
+
+#### `app.scheduled_reports`
+
+Reports sent by email, for example every Monday.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `report_key` | text |  |  |  |
+| `filters` | jsonb |  | `'{}'` |  |
+| `format` | text |  |  |  |
+| `frequency` | text |  |  |  |
+| `send_on` | smallint | yes |  |  |
+| `send_time` | time |  | `'08:00:00'` |  |
+| `language` | text |  | `'en'` |  |
+| `recipients` | text[] |  |  |  |
+| `enabled` | boolean |  | `true` |  |
+| `next_run_at` | timestamptz |  |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+
+Indexes: `scheduled_reports_due_idx btree (next_run_at) WHERE enabled`; `scheduled_reports_tenant_idx btree (tenant_id)`; `scheduled_reports_admin_idx btree (created_by)`
+
+Checks: `CHECK ((format = ANY (ARRAY['csv', 'xlsx', 'pdf'])))`; `CHECK ((frequency = ANY (ARRAY['daily', 'weekly', 'monthly'])))`
+
+#### `app.bulk_operations`
+
+CSV and Excel imports, moves from FreeRADIUS SQL or daloRADIUS, and bulk changes: preview, progress and Undo.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `kind` | text |  |  |  |
+| `status` | text |  |  |  |
+| `source_file_id` | uuid | yes |  | FK → files(id), on delete set null |
+| `parameters` | jsonb |  | `'{}'` |  |
+| `total` | integer |  | `0` |  |
+| `succeeded` | integer |  | `0` |  |
+| `problems` | jsonb |  | `'[]'` |  |
+| `undo_data` | jsonb | yes |  |  |
+| `undo_until` | timestamptz | yes |  |  |
+| `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+Indexes: `bulk_operations_tenant_idx btree (tenant_id, created_at DESC)`; `bulk_operations_file_idx btree (source_file_id)`; `bulk_operations_admin_idx btree (created_by)`
+
+Checks: `CHECK ((status = ANY (ARRAY['preview', 'running', 'done', 'failed', 'undone'])))`
+
+#### `app.privacy_requests`
+
+Export or deletion of one person's data, kept as proof that it was done.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `kind` | text |  |  |  |
+| `user_id` | uuid | yes |  | FK → users(id), on delete set null |
+| `subject_label` | text |  |  |  |
+| `status` | text |  | `'pending'` |  |
+| `requested_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+Indexes: `privacy_requests_tenant_idx btree (tenant_id, created_at DESC)`; `privacy_requests_user_idx btree (user_id)`; `privacy_requests_admin_idx btree (requested_by)`
+
+Checks: `CHECK ((kind = ANY (ARRAY['export', 'delete'])))`; `CHECK ((status = ANY (ARRAY['pending', 'done', 'failed'])))`
+
+<!-- ERD:end -->
+
+---
+
+## 6 API outline
+
+### 6.1 Conventions
+
+- Base path `/api/v1`, JSON, OpenAPI 3.1 at `/api/v1/openapi.json`, documentation page at `/api/docs`.
+- Sign-in: secure cookie plus `X-CSRF-Token` for browsers, or `Authorization: Bearer er_…` for API keys.
+- Lists: `?q=&filter[…]=&sort=&cursor=&limit=` → `{items, next_cursor, total}`.
+- Errors (RFC 9457): `{type, code, title, detail, how_to_fix, fields[], request_id}` in the caller's language. Never a stack trace.
+- Changes that can be undone return `{undo_token, undo_until}`. Destructive bulk calls need `confirm: <count>`, so what was confirmed is what happens.
+- Long work returns `202 {operation_id}`; progress by server-sent events on `/events`.
+- `Idempotency-Key` on create calls. Limits per key and per address return `429` with a wait time.
+
+### 6.2 Permissions
+
+| Permission | Super admin | Admin | Helpdesk | Read-only |
+|---|:-:|:-:|:-:|:-:|
+| `dashboard.view`, `users.view`, `plans.view`, `devices.view`, `sessions.view`, `reports.view` | ✓ | ✓ | ✓ | ✓ |
+| `users.support` (reset password, add data, extend, unlock, block) | ✓ | ✓ | ✓ | |
+| `sessions.control` (disconnect, change speed) | ✓ | ✓ | ✓ | |
+| `vouchers.create`, `guests.approve`, `tools.use` | ✓ | ✓ | ✓ | |
+| `users.manage`, `plans.manage`, `devices.manage`, `guests.manage`, `sales.manage`, `reports.schedule` | ✓ | ✓ | | |
+| `sites.manage`, `messages.manage`, `certificates.issue` | ✓ | ✓ | | |
+| `audit.view`, `logs.view` | ✓ | ✓ | | |
+| `settings.manage`, `directories.manage`, `certificates.manage`, `admins.manage`, `api_keys.manage` | ✓ | | | |
+| `system.manage` (backup, update, custom settings, tenants, high availability), `records.export`, `privacy.manage` | ✓ | | | |
+
+Every rule is checked on the server, together with the admin's organization and sites. "Password again" below means the admin must have typed the password within the last 5 minutes.
+
+### 6.3 Endpoint groups
+
+`P` = permission. Payloads list the main fields only.
+
+**Setup and sign-in**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET `/setup` | → `{needed, step, steps[]}` | none until finished |
+| POST `/setup/claim` | `{setup_code, name, email, password, language}` → session | setup code |
+| PUT `/setup/steps/{step}` | step draft → saved | `settings.manage` |
+| POST `/setup/apply` | → `202` operation | `settings.manage` |
+| GET, PUT `/checklist` | → items; `{item, status}` | `dashboard.view` |
+| POST `/auth/login` | `{email, password}` → session or `{second_factor_needed}` | none |
+| POST `/auth/second-factor` | `{code}` or `{recovery_code}` | half session |
+| POST `/auth/logout`, `/auth/confirm-password` | — / `{password}` | signed in |
+| POST `/auth/forgot-password`, `/auth/reset-password` | `{email}` / `{token, password}` | none |
+| GET `/auth/sso/{provider}/start`, `/callback` | OpenID Connect | none |
+| GET, PATCH `/me` | `{name, language, theme, advanced_mode}` | signed in |
+| POST, DELETE `/me/two-factor` | `{code}` → recovery codes | password again |
+| GET, DELETE `/me/sessions[/{id}]`; POST `/me/push` | list / sign out; subscription | signed in |
+
+**Overview and search**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET `/dashboard` | `?site` → online now, usage today, top users, failed logins, health, alerts | `dashboard.view` |
+| GET `/search` | `?q` → users, devices, plans, sessions | per result type |
+| GET `/events` | server-sent events: sessions, operations, alerts | per topic |
+| GET, POST `/alerts`, `/alerts/{id}/resolve` | | `dashboard.view` / `settings.manage` |
+
+**Users**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET, POST `/users` | `{username, full_name, email, phone, plan_id, password?, expires_at, overrides}` | `users.view` / `users.manage` |
+| GET, PATCH, DELETE `/users/{id}` | | `users.view` / `users.manage` |
+| POST `/users/{id}/pause`, `/enable`, `/disable`, `/restore` | `{until?}` | `users.manage` |
+| POST `/users/{id}/reset-password` | `{mode: generate or link}` → shown once | `users.support` |
+| POST `/users/{id}/add-allowance`, `/reset-usage`, `/extend`, `/unlock`, `/disconnect` | `{bytes}` / — / `{days}` / — / — | `users.support` |
+| PUT, DELETE `/users/{id}/overrides` | limits | `users.manage` |
+| GET `/users/{id}/usage`, `/sessions`, `/logins`, `/devices` | | `users.view` |
+| POST `/users/{id}/vpn-password` | → shown once | `users.support` |
+| POST `/users/{id}/send-details` | `{channel, language}` or PDF to print | `users.support` |
+| POST `/users/bulk` | `{ids or filter, action, value, confirm}` → operation, undo | `users.manage` |
+| GET `/users/import/template`; POST `/users/import`; POST `/users/import/{id}/apply` | file → preview with errors → operation | `users.manage` |
+| GET, POST, DELETE `/blocks[/{id}]` | `{user_id or mac, until, reason}` | `users.support` |
+| POST `/undo/{token}` | | same as the original action |
+
+**Plans, vouchers and sales**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET, POST `/plans`; GET, PATCH, DELETE `/plans/{id}` | all fields of `plans`, `hours[]`; list includes the number of users | `plans.view` / `plans.manage` |
+| POST `/plans/{id}/duplicate`; PUT `/plans/order`; GET `/plans/templates` | `{name}` / `{ids[]}` | `plans.manage` |
+| GET `/plans/{id}/device-support` | what each brand in use can do with this plan | `plans.view` |
+| GET, POST, PATCH, DELETE `/ip-pools[/{id}]` | `{name, first, last}` | `plans.manage` |
+| GET, POST `/voucher-batches` | `{plan_id, quantity, valid_for, valid_from, use_before}` | `users.view` / `vouchers.create` |
+| GET `/voucher-batches/{id}/print` | `?layout=a4 or receipt&language` → PDF | `vouchers.create` |
+| GET `/vouchers`; POST `/vouchers/cancel` | `?status` / `{ids}` | `users.view` / `vouchers.create` |
+| GET, POST `/sales`; POST `/sales/{id}/refund` | `{plan_id, voucher_ids, amount, method}` | `sales.manage` |
+
+**Routers, access points and sites**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET `/brands`, `/brands/{key}` | names, logos, features, notes | `devices.view` |
+| GET, POST `/devices`; GET, PATCH, DELETE `/devices/{id}` | `{name, brand_key, model, site_id, address, connection}` → password shown once | `devices.view` / `devices.manage` |
+| POST `/devices/{id}/new-password`; GET `/devices/{id}/password` | | `devices.manage`, password again |
+| GET `/devices/{id}/guide` | `?language` → steps with values filled in | `devices.manage` |
+| POST `/devices/{id}/check` | → live steps | `tools.use` |
+| POST `/devices/{id}/allow-older` | `{allow, confirm}` | `devices.manage` |
+| GET `/unknown-devices`; POST `/unknown-devices/{ip}/dismiss` | | `devices.view` / `devices.manage` |
+| GET, POST, PATCH, DELETE `/sites[/{id}]` | `{name, address, time_zone}` | `dashboard.view` / `sites.manage` |
+| GET, POST `/mac-devices`; PATCH, DELETE `/{id}`; POST `/import` | `{name, mac, plan_id, site_id}` | `users.view` / `users.manage` |
+
+**Sessions, reports and tools**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET `/sessions/live`, `/sessions/history`, `/logins` | filters: user, device, site, time, reason | `sessions.view` |
+| POST `/sessions/{id}/disconnect`, `/sessions/{id}/speed` | — / `{down_kbps, up_kbps}` → accepted, refused, no answer, not supported | `sessions.control` |
+| GET `/reports/{key}` | `?from&to&group&site&plan&format=json, csv, xlsx, pdf` | `reports.view` |
+| GET, POST, PATCH, DELETE `/scheduled-reports[/{id}]` | `{report_key, frequency, recipients, format, language}` | `reports.schedule` |
+| POST `/tools/test-login` | `{username, password, method, device_id?}` → result and reason | `tools.use` |
+| GET `/tools/why` | `?q=username or mac` → plain answer, evidence, fix | `tools.use` |
+| POST `/tools/self-test`; GET `/tools/self-test/{id}` | → steps | `tools.use` |
+| GET `/tools/logs` | live stream, `?service&level` | `logs.view` |
+| POST `/tools/support-bundle` | → file without secrets | `system.manage` |
+
+**Directories and certificates**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET, POST, PATCH, DELETE `/directories[/{id}]` | `{kind, servers, base_dn, bind_dn, bind_password, files}` | `directories.manage` |
+| POST `/directories/test`, `/directories/{id}/test-login`, `/sync`, `/join-domain`, `/leave-domain` | join: `{domain, admin_user, admin_password}`, never stored | `directories.manage` |
+| GET, PUT `/directories/{id}/groups` | `[{group, allowed, plan_id}]` | `directories.manage` |
+| GET `/certificates`; POST `/certificates/users/{id}`; POST `/certificates/{id}/revoke` | | `certificates.issue` |
+| POST `/certificates/wifi/replace`, `/certificates/web` | `{mode, confirm}` / `{mode: lets_encrypt, upload or self_signed, …}` | `certificates.manage`, password again |
+| GET, POST, DELETE `/certificates/authorities[/{id}]` | outside authorities | `certificates.manage` |
+
+**Guests**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET, PUT `/guest-pages[/{site}]`; GET `/preview` | look, methods, texts, terms, redirect | `guests.manage` |
+| GET, PUT `/guest-pages/{id}/allowed-sites` | list, with router steps | `guests.manage` |
+| GET `/guest-requests`; POST `/guest-requests/{id}/decide` | `{approve}` | `guests.approve` |
+
+**Settings and system**
+
+| Method and path | Payload → result | P |
+|---|---|---|
+| GET, PATCH `/settings/{group}` | organization, language, security, retention, account safety, notifications … | `settings.manage` |
+| GET, PUT `/settings/providers/{channel}`; POST `…/test` | SMTP, SMS, WhatsApp, Telegram | `settings.manage` |
+| GET, PUT `/message-templates` | `{event, channel, language, subject, body}` | `messages.manage` |
+| GET, PUT `/alert-rules` | | `settings.manage` |
+| GET, POST, PATCH, DELETE `/admins[/{id}]` | `{name, email, role, sites}` | `admins.manage` |
+| GET `/audit-log` | filters, export | `audit.view` |
+| GET, POST, DELETE `/api-keys[/{id}]`, `/webhooks[/{id}]`; POST `/webhooks/{id}/test` | `{name, permissions}` → key shown once | `api_keys.manage` |
+| GET, POST `/backups`; GET `/{id}/download`; POST `/restore`; GET, PUT `/backup-schedule`, `/backup-targets` | restore: `{file or id, backup_password, confirm}` | `system.manage`, password again |
+| GET `/updates`; POST `/updates/install`, `/updates/rollback` | | `system.manage` |
+| GET, PUT `/custom-settings`; POST `/custom-settings/test`; GET `/config-versions`; POST `/config-versions/{id}/restore` | | `system.manage` |
+| GET, POST, DELETE `/realms[/{id}]`, `/nodes[/{id}]` | | `system.manage` |
+| GET, POST, PATCH, DELETE `/tenants[/{id}]` | installation owner only | `system.manage` |
+| POST `/imports/old-system`; POST `/imports/{id}/apply` | `{kind: freeradius or daloradius, connection or dump}` → preview → operation | `system.manage` |
+| POST, DELETE `/demo` | | `system.manage` |
+| GET `/connection-records`; POST `/connection-records/export`, `/verify` | `{from, to, ip?, user?}` → signed file | `records.export` |
+| POST `/privacy-requests` | `{user_id, kind}` | `privacy.manage` |
+
+**For users and guests** (outside `/api/v1` permissions; limited to their own data)
+
+| Method and path | Purpose |
+|---|---|
+| POST `/portal/login`, `/logout`, `/forgot-password`, `/reset-password` | My account sign-in |
+| GET `/portal/me`; PUT `/portal/password`; GET, DELETE `/portal/devices[/{id}]` | Usage, password, devices |
+| GET `/portal/setup/{platform}`; POST `/portal/certificates` | Profiles and certificates |
+| GET `/connect`, `/connect/{token}` | Connect your device |
+| GET, POST `/guest/…` | Login, voucher, sign-up, code, sponsor, terms, status, logout |
+| GET, POST `/sponsor/{token}` | Approve a guest. Opening the link only shows a page, because mail scanners open links; approving needs a button press |
+
+**Monitoring**: GET `/healthz` (public, up or down only), GET `/readyz` (local), GET `/metrics` (Prometheus, off by default, needs a token).
+
+**Webhook events**: `user.created`, `user.updated`, `user.deleted`, `user.expired`, `login.failed`, `session.started`, `session.ended`, `allowance.warning`, `allowance.reached`, `voucher.used`, `device.offline`, `alert.opened`. Signed with HMAC-SHA256; private and local addresses are refused unless an admin allows them (SSRF protection).
+
+---
+
+## 7 Security architecture
+
+### 7.1 Web
+
+HTTPS only with HSTS once a trusted certificate is active. Admin passwords: Argon2id, at least 12 characters, checked against a bundled list of common passwords. Two-factor by authenticator app with recovery codes; can be required for all admins. Sign-in limits per account and per address. Session cookies `Secure`, `HttpOnly`, `SameSite=Lax`; time-out after 30 minutes without activity and 12 hours in total (adjustable). CSRF token on every change. Strict Content-Security-Policy without inline scripts, plus `frame-ancestors 'none'`, `nosniff` and `Referrer-Policy`. Input is validated by Pydantic; SQL only with parameters; uploads checked by content and size, and SVG logos converted to PNG. The Host header is checked against the configured names.
+
+### 7.2 Roles
+
+Fixed roles (6.2), optional limit to sites, and Row-Level Security in PostgreSQL as a second wall: each request sets `app.tenant_id`, and the app's database role cannot bypass the policies. Nobody can give a role higher than their own, and the last super admin cannot be removed.
+
+### 7.3 Secrets
+
+- Master key: 32 random bytes in `/etc/easyradius/master.key` (root and `easyradius` only), never in the database. `*_enc` columns use AES-256-GCM with the table, column and row id as bound data; `key_version` allows rotation.
+- NT hashes are as valuable as passwords. They are encrypted with a separate key that only FreeRADIUS has; it is given to the database per connection (`open_query`), and only `radius.nt_hash()` uses it ([ADR 0006](decisions/0006-password-storage.md)).
+- Shared passwords of devices: 32 random characters, easy to copy, at least 20 if typed by hand.
+- Shown once at creation; later only after entering the admin password again, and recorded in the audit log.
+- Backups are encrypted with the admin's password (Argon2id → AES-256-GCM, in chunks) and contain the master key, so a restore on a new server works.
+
+### 7.4 RADIUS
+
+Message-Authenticator required (3.13); unneeded EAP methods not loaded (3.7); password guessing limited per user and per MAC address (`login_throttle`), with a growing wait and only a short, temporary lock, so that an attacker cannot easily lock out real people; UDP only inside the local network or a VPN, TLS for the internet. PAP, CHAP and MS-CHAP without EAP are weakly protected on the wire; the VPN guide says to use them only on a trusted network or over TLS.
+
+### 7.5 Least privilege
+
+Database roles: `er_owner` (migrations), `er_app` (no superuser, Row-Level Security applies, insert-only on `audit_log` and `connection_records`), `er_radius` (may only run the `radius.*` functions and the standard pool queries), `er_backup` (read-only). The API and FreeRADIUS never run as root.
+
+### 7.6 Main threats
+
+| Threat | Answer |
+|---|---|
+| Stranger claims a fresh cloud server | One-time setup code |
+| Admin of one organization reads another | Permission check, Row-Level Security, automated cross-tenant tests for every endpoint |
+| Stolen database or backup | Encrypted columns and backups; keys stored outside the database |
+| SQL injection through a RADIUS user name | FreeRADIUS escaping (`auto_escape`), functions with typed arguments, fuzz tests |
+| Malicious text in a RADIUS field shown in the dashboard | React escaping, CSP; CSV export neutralizes formulas |
+| Forged RADIUS answers | 3.13 |
+| Webhook, SMTP or LDAP settings used to reach internal services | Super admin only, address checks for webhooks |
+| Harmful import file | Size limits, no macros, no XML entities, preview first |
+| Abuse of SMS codes | Limits per phone, MAC and day, plus a monthly budget cap |
+
+### 7.7 Security updates
+
+A daily job reads the signed release feed of the project and compares installed FreeRADIUS, PostgreSQL and Caddy versions with the minimum safe versions in it, then shows "Security update available". The feed is a file in the GitHub release; no data about the installation is sent.
+
+---
+
+## 8 Application features
+
+### 8.1 Background jobs
+
+| Job | When |
+|---|---|
+| Send device commands | At once (`NOTIFY`), with 3 tries |
+| Close stale sessions; turn unfinished EAP logins into reasons | Every minute |
+| Allowed hours ended, account expired: disconnect | Every minute |
+| Allowance reset: restore normal speed | Every hour, at the full hour |
+| 80%, 100% and expiry messages | Every 5 minutes |
+| Health checks and alerts | Every minute |
+| Directory sync | Per directory, default hourly |
+| Daily totals; archive; new partitions; clean-up by retention | Nightly |
+| Backup; restore check of the newest backup | Daily / weekly |
+| Certificate reminders, CRL, web certificate; security feed | Daily |
+| Scheduled reports; webhooks; purge of deleted rows | When due |
+
+Jobs are safe to repeat, and a failed job raises an alert after its last try.
+
+### 8.2 Messages
+
+Provider plug-ins (`send(message) → result`): SMTP; SMS through Twilio, Unifonic, Vonage and a generic HTTP provider; WhatsApp Business (Meta Cloud API and Twilio); Telegram bot for admin alerts; Web Push. Texts exist in both languages and can be edited with a live preview and placeholders. The language is the person's own, then the organization's.
+
+### 8.3 Reports
+
+Usage by user, plan, site and day; busiest hours; failed logins; sales. Chart plus table. CSV, Excel (openpyxl) and PDF (WeasyPrint, with correct Arabic shaping).
+
+### 8.4 Backup, restore and updates
+
+`pg_dump` plus configuration, certificates and keys in one encrypted file. Daily by default, keep the last 14, optional copy to S3-compatible storage or by SFTP. Restore: check the password and version, back up the current state, restore, test, and go back if the test fails. One-click updates use 2.3 through the agent.
+
+### 8.5 High availability
+
+A second server, added with a one-time join code. PostgreSQL streaming replication; both servers run FreeRADIUS. The second one answers logins from its local copy and buffers usage reports until the main server is reachable. Generated files are copied over an encrypted connection. Take-over is a deliberate button or `easyradius promote`, never automatic, because with two servers alone an automatic decision can create two main servers. Every router guide has a "backup server" step.
+
+### 8.6 Sites and organizations
+
+One organization and one site by default, so nothing about it is visible. A second site shows the site filter. Multi-tenant mode is a switch for the installation owner. Each organization has its own admins, users, plans, devices, guest page, certificates and directories. Active Directory domain join is possible for one organization per server (a winbind limit, shown in the help); others can use LDAPS with TTLS or certificates.
+
+### 8.7 Privacy and legal records
+
+- Separate retention for login history, sessions, usage and legal records, with automatic clean-up.
+- Export of one person's data (ZIP with JSON and CSV) or deletion. Usage totals stay without a name. Legal records are kept until their own period ends, and the screen says so.
+- **Connection records**: off by default. Insert-only and hash-chained, with a daily check. Clean-up removes whole months and stores the last hash as the new start. Export is a signed ZIP. The help says: "Check the rules in your country."
+- The router's own address translation (NAT) is not visible to this system; the help explains that only the inside address is recorded.
+
+### 8.8 Finding problems
+
+- **Why can't this person connect?** looks at the account, plan, blocks, the last login events, the device and the directory, then gives one main answer, the evidence and a fix button.
+- **Test a login** sends a real RADIUS request (`radclient`, or `eapol_test` for secure Wi-Fi) through the local server.
+- **Full self-test**: services, database, clock, disk, certificates, configuration, test logins per method, directory, email, firewall.
+- **Support bundle**: logs, versions, configuration and health; secrets, password hashes and personal names are removed. The file list is shown before the download.
+- `eapol_test` comes from the distribution package `eapoltest` or `wpa_supplicant`; Phase 1 decides per system.
+
+### 8.9 Moving from an old system
+
+Reads `radcheck`, `radreply`, `radusergroup`, `radgroupcheck`, `radgroupreply`, `nas` and `userinfo` (daloRADIUS) from a live database or an SQL dump. Groups become plans. Attributes that cannot be translated are listed. Clear passwords are hashed during the import and never saved.
+
+### 8.10 Demo mode
+
+"Try it with sample data" creates a separate organization with `is_demo`. It has sample people, sessions and charts, never talks to real devices, and always shows a banner. One click deletes it. The sample data is made by a generator and exists nowhere else in the product.
+
+### 8.11 Prepaid and sales
+
+A price on a plan, selling vouchers (cash or other), refunds and a sales report by day, plan, site and seller. Card payments are not part of the specification.
+
+### 8.12 Languages
+
+i18next for the app and the same key format for the server (guest pages, email, PDF). English is the default. The choice is saved per admin and user, and in a cookie for guests; switching keeps the page and typed text. CSS uses logical properties only (`ms-`, `pe-`), and a lint rule forbids `left`/`right`. Numbers and dates use `Intl` with `ar-u-nu-latn` or `ar-u-nu-arab` as the admin chooses. Technical values (IP, MAC, codes) are always shown left-to-right inside Arabic text. CI fails when a key is missing in one language or a forbidden word from the glossary appears outside Advanced.
+
+### 8.13 Installable app
+
+Web app manifest, a service worker that caches only the program (never personal data), and Web Push for important alerts. iPhones need the page added to the home screen first; the help says so.
+
+### 8.14 Monitoring
+
+Health and metrics endpoints (6.3), and Status-Server on UDP 1812 for devices and backup servers.
+
+### 8.15 Guest page and self-service
+
+- Login adapters: `mikrotik`, `unifi` (controller API), `omada`, `coova`, `meraki`, `aruba`, `ruckus`, `fortinet`, `cisco_wlc`, `pfsense`, `generic_wispr`. Each one turns the router's parameters into a login, a success page and a logout. Parameters from the router are checked, so the page cannot be used to send people to another site (open redirect).
+- Trusted HTTPS on its own name with Let's Encrypt. If the server is not reachable from the internet, a DNS check with an API key or an uploaded certificate is offered. Certificates are getting shorter (64 days from February 2027, later 45), so renewal is always automatic.
+- Allowed sites before login are built from the chosen methods and shown with the router steps. They must not include the addresses phones use to detect a login page, or the pop-up will not appear.
+- Sign-up by SMS or email code, sponsor approval, terms, privacy notice with consent, redirect page, "remember this device".
+- Email codes have a chicken-and-egg problem: the guest needs internet to read the email. The option "10 minutes of access to read the code" solves it and is explained.
+- **My account**: usage, time left, plan, expiry, password, devices, profiles and certificates.
+
+### 8.16 Connect your device
+
+One link or QR code. The page detects the system (and lets people choose): iPhone and Mac get a signed `.mobileconfig`; Windows a small signed profile installer or the settings; Android 11+ the exact settings including the authority certificate and the domain name; Linux a NetworkManager file. Profiles contain the authority and the server name, never the password. The page is on the guest network's allowed list, so new people can reach it.
+
+### 8.17 Undo, bulk work and safety
+
+Deletes and bulk changes store what is needed to reverse them in `bulk_operations.undo_data`; Undo is offered for 10 seconds and works for 24 hours from the user list's "Deleted" filter. Sessions that were disconnected cannot be un-disconnected, and the confirmation says so.
+
+### 8.18 In-app help
+
+Help texts are Markdown files per page and per setting in both languages, checked by CI: every setting needs a "What is this?" text. The page "What this system can and can't do" lists the known limits, and the same notes appear next to the matching settings.
+
+---
+
+## 9 Performance
+
+| Target | Design |
+|---|---|
+| Pages under 2 seconds with 10,000 users | Cursor pagination, trigram search, totals from `usage_daily`, split bundles, dashboard numbers cached for 10 seconds |
+| Hundreds of logins per second on 2–4 CPUs | One or two database calls per login on indexed keys, compiled reply items, connection pool |
+| PBKDF2 cost | Checking a slow hash costs CPU on every PAP login. Phase 2 measures it and sets the number of rounds so that the target holds; a memory-only cache in FreeRADIUS covers repeated logins |
+| 10,000 users online at 5-minute reports | About 35 writes per second |
+| Growth | Monthly partitions, daily totals, retention |
+
+The load test in Phase 7 uses 10,000 users, 300 logins and 100 usage reports per second for 15 minutes; 95% of logins must take under 100 ms (PAP) and none may fail. A shorter version runs weekly from Phase 3.
+
+---
+
+## 10 Test strategy
+
+| Level | Tool | What |
+|---|---|---|
+| Backend unit | pytest | Rules, brand compiler, periods and daylight saving (property-based), encryption |
+| Database | pytest with real PostgreSQL 18 | SQL functions, Row-Level Security, migrations up from every release |
+| API | pytest, Schemathesis | Every endpoint: success, bad input, no permission, other organization, other site |
+| Configuration | `radiusd -XC` | Every template combination, plus an intentionally broken one that must roll back |
+| **RADIUS end-to-end** | FreeRADIUS and PostgreSQL containers, `radclient`/`radtest`, `eapol_test` | See below |
+| Frontend | Vitest, Testing Library, axe | Components and accessibility |
+| Browser | Playwright: Chromium, Firefox, WebKit; desktop and phone; **English and Arabic** | Wizard, all main pages, guest page; screenshots light and dark as artifacts |
+| Installer | Containers with systemd, and VMs for the firewall | Ubuntu 24.04, 26.04, Debian 12, 13 on x86-64 and ARM64: fresh, twice, upgrade, uninstall, SSH still open, port conflict |
+| Load | k6 for the web, `radperf`/`radclient -p` for RADIUS | Section 9 |
+| Security | Ruff security rules, CodeQL, Dependabot, secret scanning, `pip-audit`, `npm audit`, Trivy | Every pull request |
+| Words | Custom check | Missing translations, forbidden words, settings without help |
+
+**RADIUS end-to-end cases**, added in the phase that builds the feature:
+
+| Phase | Cases |
+|---|---|
+| 1 | Server answers Status-Server; PAP success and wrong password; request without Message-Authenticator refused |
+| 2 | Local users PAP and MS-CHAPv2; CHAP with a system-made password; voucher first use, validity from first login; expiry; allowed hours; devices at once; every brand's attributes compared with a stored expected reply; device added, changed and removed without restart; unknown device noticed; "Allow older devices" |
+| 3 | Start, interim, stop; more than 4 GB; reset across midnight, month end and daylight saving; limit reached → disconnect or slow (a small simulated router answers accept, refuse or nothing); Session-Timeout; stale sessions; Accounting-On; database away and back |
+| 4 | PEAP, TTLS, EAP-TLS good, expired, revoked and unknown certificate; TLS 1.1 refused; disabled methods refused; anonymous outer identity; Samba AD and OpenLDAP containers; Google and Entra with a simulated LDAPS server, plus a manual check with real accounts; 192-bit mode |
+| 5 | MAC login in all formats; VLAN and IP range; guest page with each adapter; lock and unlock; block list |
+| 6 | RADIUS over TLS including disconnect back through the connection; realm routing; second server takes over; two organizations with the same user name |
+
+A test is never skipped or weakened to make a build pass. Real-device checks (phones, laptops, one router) belong to each phase's manual verification guide and to the pilot.
+
