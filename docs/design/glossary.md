@@ -36,6 +36,16 @@ A native Arabic speaker should review the Arabic column before Phase 1 ends.
 | Owner | المالك | — | The person a device belongs to. A device can also have no owner. | الشخص الذي يخصه الجهاز. ويمكن أن يكون الجهاز بلا مالك. |
 | Local network only (no internet) | الشبكة المحلية فقط (بلا إنترنت) | ACL, egress filter, Filter-Id | The device can reach your printers and computers but not the internet. Your router does the blocking. | يصل الجهاز إلى طابعاتك وحواسيبك دون الإنترنت. الراوتر هو الذي يمنع الإنترنت. |
 | Separate network | شبكة منفصلة | VLAN | A part of your network kept apart from the rest. Your router must know its number. | جزء من شبكتك معزول عن الباقي. يجب أن يكون رقمه معرّفًا في الراوتر. |
+| Usual number | الرقم المعتاد | VLAN ID | The number of a network wherever no other number is entered. | رقم الشبكة حيث لم يُدخل رقم آخر. |
+| Switch | سويتش | switch, NAS | The box your network cables are plugged into. | الجهاز الذي توصل به كابلات الشبكة. |
+| Desk phone | هاتف مكتب | VoIP phone, voice VLAN | A phone that uses the network cable. | هاتف يعمل عبر كابل الشبكة. |
+| Home internet lines | خطوط إنترنت منزلية | PPPoE | Customers at home who connect through your network. | عملاء في منازلهم يتصلون عبر شبكتك. |
+| Fixed address | عنوان ثابت | Framed-IP-Address | This customer or device always gets the same IP address. | يحصل هذا العميل أو الجهاز دائمًا على عنوان IP نفسه. |
+| Special days | أيام خاصة | calendar exception | Holidays and days with other hours. | العطل والأيام ذات الساعات المختلفة. |
+| Teacher (role) | معلم (دور) | scoped role | May pause the internet for their own classes, nothing else. | يمكنه إيقاف الإنترنت مؤقتًا عن فصوله فقط. |
+| Room and name | الغرفة والاسم | PMS login | Hotel guests sign in with room number and last name. | يدخل نزلاء الفندق برقم الغرفة واسم العائلة. |
+| Second step for VPN | خطوة ثانية لـ VPN | TOTP, 2FA | A 6-digit code from an app, typed right after the password. | رمز من 6 أرقام من تطبيق، يُكتب مباشرة بعد كلمة المرور. |
+| Central log server | خادم سجلات مركزي | syslog, SIEM | One place where all your systems send their records. | مكان واحد ترسل إليه كل أنظمتك سجلاتها. |
 | Personal Wi-Fi password | كلمة مرور Wi-Fi خاصة | PPSK, iPSK, DPSK, MPSK, ePSK | A Wi-Fi password that works only for this device or group. | كلمة مرور Wi-Fi تعمل لهذا الجهاز أو هذه المجموعة فقط. |
 | Wi-Fi name | اسم شبكة الـ Wi-Fi | SSID, WLAN | The name people see when they choose a Wi-Fi network. | الاسم الذي يظهر عند اختيار شبكة Wi-Fi. |
 | IP address range | نطاق عناوين IP | IP pool | The addresses this plan hands out. | العناوين التي توزعها هذه الباقة. |
@@ -82,6 +92,9 @@ A native Arabic speaker should review the Arabic column before Phase 1 ends.
 | Unused / In use / Expired | غير مستخدمة / قيد الاستخدام / منتهية | Voucher states |
 | Not tested yet | لم يُختبر بعد | We can't confirm this feature for this brand |
 | Not blocked yet | الإنترنت غير ممنوع بعد | The rule on the router has not been confirmed |
+| Does not exist here | غير موجودة هنا | This network has no number at this site |
+| Paused until … | متوقف حتى … | Internet paused for a class or group, with an end |
+| Your plan has ended | انتهت باقتك | The customer reaches only the page that explains it |
 | Less safe | أقل أمانًا | Works, but a safer way exists |
 
 ## 4 Rules for writing

@@ -26,42 +26,50 @@ flowchart TD
 | — | Search | top bar | Users, devices, plans, sessions | 2 | L12 |
 | Users | Users | `/users` | List, filters, bulk actions | 2 | L13 |
 | | User details | `/users/{id}` | Usage, devices, history, quick actions | 2 (usage: 3) | L14 |
+| | This person is leaving | `/users/{id}/leaving` | Everything that happens, now or on a date | 4 (devices: 5b) | L32 |
+| | Yearly change | `/users/year-change` | Classes move up or leave, by file with preview | 2 | L15 pattern |
 | | Import | `/users/import` | Template, preview with errors, import | 2 | L15 |
-| | Devices without a password | `/users/devices` | Printers, cameras, TVs and other IoT by MAC address: simple form and bulk import | 5 | L27 |
-| | Device group | `/users/devices/groups/{id}` | Plan, separate network, internet, Wi-Fi password for a group | 5 | L28 |
-| | Block list | `/users/blocked` | People and devices that may never connect; add, remove, reason | 5 | L13 pattern |
+| | Devices without a password | `/users/devices` | Printers, cameras, TVs and other IoT by MAC address: simple form and bulk import | 5b | L27 |
+| | Device group | `/users/devices/groups/{id}` | Plan, separate network, internet, Wi-Fi password for a group | 5b | L28 |
+| | Block list | `/users/blocked` | People and devices that may never connect; add, remove, reason | 5a | L13 pattern |
 | Plans | Plans | `/plans` | Cards with the number of users on each plan, order by dragging or with buttons, copy | 2 | L16 |
 | | Edit plan | `/plans/{id}` | All limits, what each brand supports | 2 | L16 |
+| | Special days | `/plans/calendar` | Holidays and other hours | 3 | L13 pattern |
 | Live | Live sessions | `/sessions` | Who is online, disconnect, change speed | 3 | L17 |
 | | History and failed logins | `/sessions/history` | Search, plain reasons | 3 | L17 |
 | Routers | Routers & access points | `/devices` | List, unknown devices | 2 | L18 |
 | | Add a device | `/devices/new` | Small wizard: brand, address, instructions, check | 2 | L07 |
 | | Device details | `/devices/{id}` | Status, features, brand, instructions | 2 | L18 |
-| | Block internet on a network | `/devices/{id}/block-internet` | Router steps for this brand, with a tick when done | 5 | L29 |
-| | Wi-Fi names | `/devices/wifi` | Which Wi-Fi names exist and how devices connect to each | 5 | L13 pattern |
+| | Block internet on a network | `/devices/{id}/block-internet` | Router steps for this brand, with a tick when done | 5b | L29 |
+| | Networks | `/devices/networks` | Names, number per site, internet or not, desk phones | 5b | L30 |
+| | Wi-Fi names and cables | `/devices/wifi` | Who may use which, and how devices connect to each | 4 (devices: 5b) | L31 |
+| | If this server can't be reached | `/devices/{id}/server-down` | What this router does then, with the guide | 2 (check: 6) | L29 pattern |
 | Guests | Vouchers | `/guests/vouchers` | Create, print, status | 2 | L19 |
-| | Guest login page | `/guests/page` | Look, texts, methods, open sites | 5 | L20 |
-| | Requests | `/guests/requests` | Sponsor approval | 5 | L13 pattern |
+| | Guest login page | `/guests/page` | Look, texts, methods, open sites | 5a | L20 |
+| | Rooms | `/guests/stays` | Room, name, arrival, departure; import | 5a | L13 pattern |
+| | Requests | `/guests/requests` | Sponsor approval | 5a | L13 pattern |
 | | Sales | `/guests/sales` | Prices, sales report | 6 | L21 pattern |
 | Reports | Reports | `/reports` | Charts, tables, export, by email | 3 | L21 |
 | Help & tools | Why can't this person connect? | `/tools/why` | Plain answer and fix | 6 (reasons: 3) | L22 |
 | | Test a login | `/tools/test` | Try a user name and password, see the reason | 2 | L09 |
 | | Self-test, logs, support bundle | `/tools/system` | Check everything, live log, download for support | 6 | L22 |
-| | What this system can and can't do | `/help/limits` | Known limits | 2, completed in 7 | text page |
+| | What this system can and can't do | `/help/limits` | [Full text](limits-page.md) | 2, completed in 7 | text page |
 | Settings | Overview | `/settings` | Groups as cards | 1 | L23 |
 
-**Settings pages**: Organization, language and time zone (1) · Admins and roles (1) · My account and two-factor (1) · Audit log (1) · Security (1) · Web page certificate (1) · Email (1 for password reset; test button) · Sites (6) · Company directory (4) · Wi-Fi certificate and certificate authority (4) · Text messages, WhatsApp, Telegram (5 and 6) · Message texts (3) · Alerts (6) · Backup and restore (6) · Updates (6) · Backup server (6) · Remote sites (6) · Privacy and legal records (6) · API keys and webhooks (6) · Import from an old system (6) · Organizations (6) · Demo mode (6) · Advanced: login methods (4), forwarding by domain (6), custom settings (6) · Run the setup wizard again (2).
+**Settings pages**: Organization, language and time zone (1) · Admins and roles (1) · My account and two-factor (1) · Audit log (1) · Security (1) · Web page certificate (1) · Email (1 for password reset; test button) · Sites (6) · Company directory (4) · Wi-Fi certificate and certificate authority (4) · Text messages, WhatsApp, Telegram (5a and 6) · Message texts (3) · Alerts (6) · Central log server (6) · Backup and restore (6) · Updates (6) · Backup server (6) · Remote sites (6) · Privacy and legal records (6) · API keys and webhooks (6) · Import from an old system (6) · Organizations (6) · Demo mode (6) · Advanced: login methods (4), forwarding by domain (6), custom settings (6) · Run the setup wizard again (2).
 
 ## 2 For users and guests
 
 | Page | Address | Phase | Layout |
 |---|---|---|---|
-| My account: usage, plan, devices, password | `/my` | 5 | L24 |
-| Forgot password | `/my/forgot` | 5 | L11 pattern |
-| Guest login page | `/guest` | 5 | L25 |
-| Sign up with a code, or ask an employee | `/guest/join` | 5 | L25 |
-| You're connected, with sign out | `/guest/status` | 5 | L25 |
-| Approve a guest (employee) | `/sponsor/{token}` | 5 | L25 pattern |
+| My account: usage, plan, devices, password | `/my` | 5a | L24 |
+| Forgot password | `/my/forgot` | 5a | L11 pattern |
+| Teacher: my classes | `/classes` | 6 | L33 |
+| Your plan has ended | `/ended` | 5b | L25 pattern |
+| Guest login page | `/guest` | 5a | L25 |
+| Sign up with a code, or ask an employee | `/guest/join` | 5a | L25 |
+| You're connected, with sign out | `/guest/status` | 5a | L25 |
+| Approve a guest (employee) | `/sponsor/{token}` | 5a | L25 pattern |
 | Connect your device | `/connect` | 4 | L26 |
 
 ## 3 The first 15 minutes

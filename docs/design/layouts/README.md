@@ -112,6 +112,18 @@ The drawings come from one file, [wireframes.html](wireframes.html). Open it wit
 
 ![L29 Block internet on a network, English and Arabic](L29.png)
 
+### L30 Networks
+
+![L30 Networks, English and Arabic](L30.png)
+
+### L31 Wi-Fi names and cables
+
+![L31 Wi-Fi names and cables, English and Arabic](L31.png)
+
+### L32 This person is leaving
+
+![L32 This person is leaving, English and Arabic](L32.png)
+
 ## Users and guests (phone)
 
 ### L24 My account
@@ -125,6 +137,10 @@ The drawings come from one file, [wireframes.html](wireframes.html). Open it wit
 ### L26 Connect your device
 
 ![L26 Connect your device, English and Arabic](L26.png)
+
+### L33 Teacher: my classes
+
+![L33 Teacher: my classes, English and Arabic](L33.png)
 
 ## Main pages on a phone
 
@@ -140,7 +156,10 @@ The drawings come from one file, [wireframes.html](wireframes.html). Open it wit
 
 ![Live sessions, and Edit plan on a phone, English and Arabic](phone-3.png)
 
-
 ### Devices without a password, and Device group
 
 ![Devices and device group on a phone, English and Arabic](phone-4.png)
+
+### Networks, and Wi-Fi names
+
+![Networks and Wi-Fi names on a phone, English and Arabic](phone-5.png)
