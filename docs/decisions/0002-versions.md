@@ -1,6 +1,6 @@
 # 0002 Minimum versions
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** The version check found security problems in FreeRADIUS before 3.2.11 and PostgreSQL before 18.7. PostgreSQL 19 came out only weeks ago.
 

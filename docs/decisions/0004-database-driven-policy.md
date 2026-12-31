@@ -1,6 +1,6 @@
 # 0004 Users and plans live in the database, devices in small files
 
-Status: proposed (Phase 0). The device part was tested with FreeRADIUS 3.2.11.
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Changes must apply without dropping users. The FreeRADIUS 3.2 source shows that the reload signal skips the SQL, EAP, LDAP and client settings.
 

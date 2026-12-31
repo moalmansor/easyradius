@@ -1,6 +1,6 @@
 # 0010 Files added in Phase 0 beyond the named ones
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Phase 0 "produces no code". Two helper files look like code.
 

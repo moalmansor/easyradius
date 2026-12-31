@@ -4,22 +4,16 @@ Last update: 31 December 2026
 
 ## Where to resume
 
-**Phase 0 was revised after two reviews by the owner and waits for the owner again.** Its [pull request](https://github.com/moalmansor/easyradius/pull/86) is open and must not be merged by Claude.
+**Phase 0 is complete.** The owner merged its [pull request](https://github.com/moalmansor/easyradius/pull/86) on 31 December 2026, which also accepted the five decisions in [ADR 0011](decisions/0011-specification-findings.md) and [ADR 0012](decisions/0012-arm64-packages.md).
 
-After the owner has merged it:
-
-1. Read the files listed in `CLAUDE.md`, then the owner's answers in the pull request.
-2. Record the answers to the decisions below in [ADR 0011](decisions/0011-specification-findings.md) and [ADR 0012](decisions/0012-arm64-packages.md).
-3. Create branch `phase-1-foundation` from the newest `main`.
-4. Repeat the [version and security check](version-check.md), including its "Could not be checked" list.
-5. First task of Phase 1: prove the ARM64 build of FreeRADIUS, then the CI pipeline, then the installer.
+**Phase 1 is in progress** on `phase-1-foundation`. First task: prove the ARM64 build of FreeRADIUS.
 
 ## Phases
 
 | Phase | Branch | Status |
 |---|---|---|
-| 0 Architecture, data model and design | `phase-0-architecture` | Complete, revised after two reviews, pull request open |
-| 1 Foundation and one-click installer | `phase-1-foundation` | Not started |
+| 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
+| 1 Foundation and one-click installer | `phase-1-foundation` | In progress |
 | 2 Setup wizard and core management | `phase-2-core` | Not started |
 | 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
@@ -55,9 +49,9 @@ After the owner has merged it:
 | Color contrast (WCAG AA), layouts without overflow in both languages | Pass |
 | Known security problems in the chosen Python and npm packages | None open on 31 December 2026 |
 
-## Decisions the owner must confirm
+## Decisions accepted by the owner
 
-By merging, the owner accepts the proposals. Details are in [ADR 0011](decisions/0011-specification-findings.md) and [ADR 0012](decisions/0012-arm64-packages.md).
+Accepted by merging Phase 0. Details are in [ADR 0011](decisions/0011-specification-findings.md) and [ADR 0012](decisions/0012-arm64-packages.md).
 
 1. **F2**: port 3799 is not opened on the server, because the router listens there, not the server.
 2. **F3**: CHAP logins work only with passwords made by the system.

@@ -1,6 +1,6 @@
 # EasyRADIUS architecture
 
-Status: Phase 0 proposal, waiting for the owner's approval. The contract is [specification.md](specification.md).
+Status: approved by the owner with the Phase 0 merge (31 December 2026). The contract is [specification.md](specification.md).
 Section numbers are stable: [requirements-checklist.md](requirements-checklist.md) points to them (for example "A3.5").
 
 Contents: [1 Overview](#1-overview) · [2 Installation](#2-installation-and-life-cycle) · [3 FreeRADIUS](#3-how-the-app-drives-freeradius) · [4 Brands](#4-brand-definition-format) · [5 Data model](#5-data-model-erd) · [6 API](#6-api-outline) · [7 Security](#7-security-architecture) · [8 Application features](#8-application-features) · [9 Performance](#9-performance) · [10 Tests](#10-test-strategy)

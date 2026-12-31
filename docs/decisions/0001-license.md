@@ -1,6 +1,6 @@
 # 0001 License: GPL-2.0-or-later
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** The specification asks for an open-source license compatible with FreeRADIUS (GPLv2). Some useful libraries use Apache-2.0 or LGPL-3.0 (psycopg), which do not fit "GPL version 2 only".
 

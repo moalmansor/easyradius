@@ -1,6 +1,6 @@
 # 0007 Organizations share one database, separated by Row-Level Security
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Multi-tenant mode comes in Phase 6, but adding it later to a finished data model is risky.
 

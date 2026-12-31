@@ -1,6 +1,6 @@
 # 0003 Technology stack
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** The specification suggests a stack and asks for reasons for changes.
 
