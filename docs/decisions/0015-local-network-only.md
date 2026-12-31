@@ -8,4 +8,4 @@ Status: **requested by the owner in the review of the Phase 0 pull request**
 
 **Alternatives.** Showing the option only for brands with a role attribute: excludes the most common brands. Saying "blocked" after saving: false, and dangerous for cameras. Changing the router automatically through its own interface: needs router admin passwords and one integration per brand.
 
-**Consequences.** Each brand definition must contain this instruction in both languages, or it does not pass CI. Known limit for the help page: the system cannot check the router's rule. Details: [architecture 3.19](../architecture.md#319-local-network-only-no-internet) and [4.4](../architecture.md#44-personal-wi-fi-password-and-blocking-internet).
+**Consequences.** Since [ADR 0018](0018-named-networks.md) the setting is stored on the network. Each brand definition must contain this instruction in both languages, or it does not pass CI. Known limit for the help page: the system cannot check the router's rule. Details: [architecture 3.19](../architecture.md#319-local-network-only-no-internet) and [4.4](../architecture.md#44-personal-wi-fi-password-and-blocking-internet).

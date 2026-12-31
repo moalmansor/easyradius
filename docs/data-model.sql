@@ -65,7 +65,7 @@ CREATE TABLE roles (
   key text PRIMARY KEY,
   rank smallint NOT NULL UNIQUE
 );
-COMMENT ON TABLE roles IS 'Fixed roles: super_admin, admin, helpdesk, read_only.';
+COMMENT ON TABLE roles IS 'Fixed roles: super_admin, admin, helpdesk, teacher, read_only. A teacher sees only what admin_scopes lists.';
 
 CREATE TABLE role_permissions (
   role_key text NOT NULL REFERENCES roles ON DELETE CASCADE,
@@ -352,6 +352,29 @@ CREATE TABLE ip_pools (
 );
 COMMENT ON TABLE ip_pools IS 'IP address ranges that a plan can hand out.';
 
+CREATE TABLE networks (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+  name text NOT NULL,
+  template_key text,
+  vlan_id integer NOT NULL CHECK (vlan_id BETWEEN 1 AND 4094),
+  internet_access text NOT NULL DEFAULT 'allowed' CHECK (internet_access IN ('allowed','local_only')),
+  for_desk_phones boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, name)
+);
+COMMENT ON TABLE networks IS 'Separate networks with a name, for example Staff or Cameras. Plans, device groups, devices and people choose a network, never a number. vlan_id is the usual number; network_site_numbers holds the sites that differ. internet_access belongs here because the router blocks a whole network. for_desk_phones = the switch port gets it as the voice network.';
+
+CREATE TABLE network_site_numbers (
+  network_id uuid NOT NULL REFERENCES networks ON DELETE CASCADE,
+  site_id uuid NOT NULL REFERENCES sites ON DELETE CASCADE,
+  vlan_id integer CHECK (vlan_id BETWEEN 1 AND 4094),
+  PRIMARY KEY (network_id, site_id)
+);
+CREATE INDEX network_site_numbers_site_idx ON network_site_numbers (site_id);
+COMMENT ON TABLE network_site_numbers IS 'The number of a network at a site where it is not the usual one. NULL = this network does not exist there, so a login that needs it is refused with a plain reason instead of landing in the wrong network.';
+
 CREATE TABLE plans (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
@@ -370,15 +393,18 @@ CREATE TABLE plans (
   reset_weekday smallint NOT NULL DEFAULT 1 CHECK (reset_weekday BETWEEN 1 AND 7),
   reset_hour smallint NOT NULL DEFAULT 0 CHECK (reset_hour BETWEEN 0 AND 23),
   max_devices integer CHECK (max_devices > 0),
-  on_limit text NOT NULL DEFAULT 'block' CHECK (on_limit IN ('block','slow')),
+  on_limit text NOT NULL DEFAULT 'block' CHECK (on_limit IN ('block','slow','page')),
   slow_down_kbps integer CHECK (slow_down_kbps > 0),
   slow_up_kbps integer CHECK (slow_up_kbps > 0),
   valid_for_seconds bigint CHECK (valid_for_seconds > 0),
   valid_from text NOT NULL DEFAULT 'first_login' CHECK (valid_from IN ('first_login','creation')),
   idle_timeout_seconds integer CHECK (idle_timeout_seconds > 0),
   max_session_seconds integer CHECK (max_session_seconds > 0),
-  vlan_id integer CHECK (vlan_id BETWEEN 1 AND 4094),
-  internet_access text NOT NULL DEFAULT 'allowed' CHECK (internet_access IN ('allowed','local_only')),
+  network_id uuid REFERENCES networks ON DELETE NO ACTION,
+  personal_devices_network_id uuid REFERENCES networks ON DELETE NO ACTION,
+  page_network_id uuid REFERENCES networks ON DELETE NO ACTION,
+  max_registered_devices integer CHECK (max_registered_devices > 0),
+  vpn_second_step boolean NOT NULL DEFAULT false,
   ip_pool_id uuid REFERENCES ip_pools ON DELETE NO ACTION,
   dns_filter_profile text,
   price_minor bigint CHECK (price_minor >= 0),
@@ -388,13 +414,15 @@ CREATE TABLE plans (
   UNIQUE (tenant_id, priority) DEFERRABLE INITIALLY DEFERRED,
   CHECK ((data_limit_bytes IS NULL) = (data_period IS NULL)),
   CHECK ((time_limit_seconds IS NULL) = (time_period IS NULL)),
-  CHECK (internet_access = 'allowed' OR vlan_id IS NOT NULL),
-  CHECK (on_limit = 'block' OR (slow_down_kbps IS NOT NULL AND slow_up_kbps IS NOT NULL))
+  CHECK (on_limit <> 'slow' OR (slow_down_kbps IS NOT NULL AND slow_up_kbps IS NOT NULL))
 );
 CREATE UNIQUE INDEX plans_name_idx ON plans (tenant_id, lower(name)) WHERE archived_at IS NULL;
 CREATE UNIQUE INDEX plans_one_default ON plans (tenant_id) WHERE is_default;
 CREATE INDEX plans_pool_idx ON plans (ip_pool_id);
-COMMENT ON TABLE plans IS 'Everything a plan gives its members. NULL means unlimited. A reset_day of 29 to 31 falls on the last day of shorter months.';
+CREATE INDEX plans_network_idx ON plans (network_id);
+CREATE INDEX plans_personal_network_idx ON plans (personal_devices_network_id);
+CREATE INDEX plans_page_network_idx ON plans (page_network_id);
+COMMENT ON TABLE plans IS 'Everything a plan gives its members. NULL means unlimited. A reset_day of 29 to 31 falls on the last day of shorter months. personal_devices_network_id = network for devices without a company certificate. on_limit page = the customer reaches only the "your plan has ended" page; page_network_id is used where the brand has no rule name for it.';
 
 CREATE TABLE device_groups (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -402,17 +430,16 @@ CREATE TABLE device_groups (
   name text NOT NULL,
   template_key text,
   plan_id uuid REFERENCES plans ON DELETE NO ACTION,
-  vlan_id integer CHECK (vlan_id BETWEEN 1 AND 4094),
-  internet_access text CHECK (internet_access IN ('allowed','local_only')),
+  network_id uuid REFERENCES networks ON DELETE NO ACTION,
   wifi_password_enc bytea,
   wifi_password_changed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, name),
-  CHECK (internet_access IS DISTINCT FROM 'local_only' OR vlan_id IS NOT NULL)
+  UNIQUE (tenant_id, name)
 );
 CREATE INDEX device_groups_plan_idx ON device_groups (plan_id);
-COMMENT ON TABLE device_groups IS 'Groups of devices without a password, for example Printers or Cameras, with their own plan, separate network, internet access and personal Wi-Fi password. NULL = not decided here, so the plan decides.';
+CREATE INDEX device_groups_network_idx ON device_groups (network_id);
+COMMENT ON TABLE device_groups IS 'Groups of devices without a password, for example Printers or Cameras, with their own plan, separate network and personal Wi-Fi password. NULL = not decided here, so the plan decides.';
 
 CREATE TABLE plan_hours (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -423,6 +450,56 @@ CREATE TABLE plan_hours (
 );
 CREATE INDEX plan_hours_plan_idx ON plan_hours (plan_id);
 COMMENT ON TABLE plan_hours IS 'Allowed hours, in the site or organization time zone. No rows means any time. end_time before start_time crosses midnight.';
+
+CREATE TABLE calendar_exceptions (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+  site_id uuid REFERENCES sites ON DELETE CASCADE,
+  plan_id uuid REFERENCES plans ON DELETE CASCADE,
+  name text NOT NULL,
+  first_day date NOT NULL,
+  last_day date NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('closed','other_hours')),
+  start_time time,
+  end_time time,
+  CHECK (first_day <= last_day),
+  CHECK ((kind = 'other_hours') = (start_time IS NOT NULL AND end_time IS NOT NULL)),
+  CHECK (kind = 'other_hours' OR (start_time IS NULL AND end_time IS NULL))
+);
+CREATE INDEX calendar_exceptions_tenant_idx ON calendar_exceptions (tenant_id, first_day);
+CREATE INDEX calendar_exceptions_site_idx ON calendar_exceptions (site_id);
+CREATE INDEX calendar_exceptions_plan_idx ON calendar_exceptions (plan_id);
+COMMENT ON TABLE calendar_exceptions IS 'Holidays, exam days and Ramadan hours. They replace the allowed hours of plans that have allowed hours; other plans are not touched. NULL site or plan = all. The most exact entry wins: plan and site, then plan, then site, then all.';
+
+CREATE TABLE pauses (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+  plan_id uuid REFERENCES plans ON DELETE CASCADE,
+  device_group_id uuid REFERENCES device_groups ON DELETE CASCADE,
+  starts_at timestamptz NOT NULL DEFAULT now(),
+  ends_at timestamptz NOT NULL,
+  created_by uuid REFERENCES admins ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (num_nonnulls(plan_id, device_group_id) = 1),
+  CHECK (ends_at > starts_at)
+);
+CREATE INDEX pauses_plan_idx ON pauses (plan_id, ends_at);
+CREATE INDEX pauses_group_idx ON pauses (device_group_id, ends_at);
+CREATE INDEX pauses_admin_idx ON pauses (created_by);
+CREATE INDEX pauses_tenant_idx ON pauses (tenant_id);
+COMMENT ON TABLE pauses IS 'Internet paused for a plan or device group, for example by a teacher. Always with an end. Resume sets ends_at to now.';
+
+CREATE TABLE admin_scopes (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  admin_id uuid NOT NULL REFERENCES admins ON DELETE CASCADE,
+  plan_id uuid REFERENCES plans ON DELETE CASCADE,
+  device_group_id uuid REFERENCES device_groups ON DELETE CASCADE,
+  UNIQUE NULLS NOT DISTINCT (admin_id, plan_id, device_group_id),
+  CHECK (num_nonnulls(plan_id, device_group_id) = 1)
+);
+CREATE INDEX admin_scopes_plan_idx ON admin_scopes (plan_id);
+CREATE INDEX admin_scopes_group_idx ON admin_scopes (device_group_id);
+COMMENT ON TABLE admin_scopes IS 'The plans and device groups that an admin with the role Teacher may see and pause.';
 
 ---------------------------------------------------------------- brands and network devices
 CREATE TABLE brands (
@@ -442,6 +519,7 @@ CREATE TABLE devices (
   tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
   site_id uuid NOT NULL REFERENCES sites ON DELETE NO ACTION,
   brand_key text NOT NULL REFERENCES brands,
+  kind text NOT NULL DEFAULT 'router' CHECK (kind IN ('router','access_point','controller','switch')),
   model text,
   name text NOT NULL,
   location_note text,
@@ -456,6 +534,7 @@ CREATE TABLE devices (
   sends_message_authenticator boolean,
   feature_overrides jsonb NOT NULL DEFAULT '{}',
   interim_seconds integer NOT NULL DEFAULT 300 CHECK (interim_seconds BETWEEN 60 AND 3600),
+  when_server_down text CHECK (when_server_down IN ('refuse','known_devices','everyone')),
   enabled boolean NOT NULL DEFAULT true,
   last_seen_at timestamptz,
   last_accounting_at timestamptz,
@@ -470,7 +549,7 @@ CREATE UNIQUE INDEX devices_name_idx ON devices (tenant_id, lower(name)) WHERE d
 CREATE INDEX devices_site_idx ON devices (site_id);
 CREATE INDEX devices_brand_idx ON devices (brand_key);
 CREATE INDEX devices_admin_idx ON devices (allow_older_confirmed_by);
-COMMENT ON TABLE devices IS 'Network devices: routers and access points (RADIUS clients). The address is unique in the whole installation because it is how FreeRADIUS recognizes a UDP device.';
+COMMENT ON TABLE devices IS 'Network devices: routers, access points and switches (RADIUS clients). The address is unique in the whole installation because it is how FreeRADIUS recognizes a UDP device. when_server_down = what the admin says the router does when this server is off (NULL = not said yet).';
 
 CREATE TABLE unknown_devices (
   address inet PRIMARY KEY,
@@ -484,7 +563,7 @@ COMMENT ON TABLE unknown_devices IS 'Addresses that tried to talk to the server 
 CREATE TABLE plan_reply_items (
   plan_id uuid NOT NULL REFERENCES plans ON DELETE CASCADE,
   brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
-  mode text NOT NULL CHECK (mode IN ('normal','slow')),
+  mode text NOT NULL CHECK (mode IN ('normal','slow','page')),
   packet text NOT NULL CHECK (packet IN ('accept','coa')),
   position smallint NOT NULL,
   attribute text NOT NULL,
@@ -496,45 +575,57 @@ CREATE INDEX plan_reply_items_brand_idx ON plan_reply_items (brand_key);
 COMMENT ON TABLE plan_reply_items IS 'Compiled from plan + brand definition whenever either changes, in the same transaction. FreeRADIUS only reads it.';
 
 CREATE TABLE network_reply_items (
-  tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+  network_id uuid NOT NULL REFERENCES networks ON DELETE CASCADE,
+  vlan_id integer NOT NULL CHECK (vlan_id BETWEEN 1 AND 4094),
   brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
-  vlan_id integer NOT NULL,
-  internet_access text NOT NULL CHECK (internet_access IN ('allowed','local_only')),
   position smallint NOT NULL,
   attribute text NOT NULL,
   op text NOT NULL DEFAULT ':=',
   value text NOT NULL,
   replaces_plan_role boolean NOT NULL DEFAULT false,
-  PRIMARY KEY (tenant_id, brand_key, vlan_id, internet_access, position)
+  PRIMARY KEY (network_id, vlan_id, brand_key, position)
 );
 CREATE INDEX network_reply_items_brand_idx ON network_reply_items (brand_key);
-COMMENT ON TABLE network_reply_items IS 'Compiled answer for each separate network and internet setting in use, per brand. vlan_id 0 = no separate network. Kept apart from the plan, because a device or group can override it. replaces_plan_role = this brand accepts only one role, so the plan''s role is not sent as well.';
+COMMENT ON TABLE network_reply_items IS 'Compiled answer for each network, per number in use and brand. Kept apart from the plan, because a device, group or person can have another network. replaces_plan_role = this brand accepts only one role, so the plan''s role is not sent as well.';
 
 CREATE TABLE wifi_networks (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
   site_id uuid REFERENCES sites ON DELETE CASCADE,
-  ssid text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('secure','personal_password','shared_password','guest')),
+  ssid text,
+  kind text NOT NULL CHECK (kind IN ('secure','personal_password','shared_password','guest','cable')),
   unknown_devices_group_id uuid REFERENCES device_groups ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE NULLS NOT DISTINCT (tenant_id, site_id, ssid),
-  CHECK (unknown_devices_group_id IS NULL OR kind IN ('personal_password','shared_password'))
+  CHECK (unknown_devices_group_id IS NULL OR kind IN ('personal_password','shared_password','cable')),
+  CHECK ((kind = 'cable') = (ssid IS NULL))
 );
 CREATE INDEX wifi_networks_site_idx ON wifi_networks (site_id);
 CREATE INDEX wifi_networks_group_idx ON wifi_networks (unknown_devices_group_id);
-COMMENT ON TABLE wifi_networks IS 'The Wi-Fi names of the organization and how people and devices connect to each. A device that connects by its address is accepted only on personal_password, shared_password and guest networks and on cables, never on secure ones. unknown_devices_group_id = devices not on the list join this group (off by default).';
+COMMENT ON TABLE wifi_networks IS 'The Wi-Fi names of the organization, plus one entry for cables per site, and how people and devices connect to each. A device that connects by its address is accepted only on personal_password, shared_password and guest networks and on cables, never on secure ones. unknown_devices_group_id = devices not on the list join this group (off by default).';
+
+CREATE TABLE wifi_network_access (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  wifi_network_id uuid NOT NULL REFERENCES wifi_networks ON DELETE CASCADE,
+  plan_id uuid REFERENCES plans ON DELETE CASCADE,
+  directory_group_id uuid,
+  UNIQUE NULLS NOT DISTINCT (wifi_network_id, plan_id, directory_group_id),
+  CHECK (num_nonnulls(plan_id, directory_group_id) = 1)
+);
+CREATE INDEX wifi_network_access_plan_idx ON wifi_network_access (plan_id);
+CREATE INDEX wifi_network_access_group_idx ON wifi_network_access (directory_group_id);
+COMMENT ON TABLE wifi_network_access IS 'Who may use a Wi-Fi name: members of these plans or directory groups. No rows = everyone.';
 
 CREATE TABLE router_steps (
   device_id uuid NOT NULL REFERENCES devices ON DELETE CASCADE,
-  step text NOT NULL CHECK (step IN ('block_internet')),
-  vlan_id integer NOT NULL CHECK (vlan_id BETWEEN 1 AND 4094),
+  step text NOT NULL CHECK (step IN ('block_internet','ended_page','server_down')),
+  vlan_id integer NOT NULL DEFAULT 0 CHECK (vlan_id BETWEEN 0 AND 4094),
   confirmed_by uuid REFERENCES admins ON DELETE SET NULL,
   confirmed_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (device_id, step, vlan_id)
 );
 CREATE INDEX router_steps_admin_idx ON router_steps (confirmed_by);
-COMMENT ON TABLE router_steps IS 'Steps that only a person can do in the router, ticked as done. The system cannot check them, so the screen says "Confirmed by Mona on 3 May", never "Internet is blocked".';
+COMMENT ON TABLE router_steps IS 'Steps that only a person can do in the router, ticked as done. The system cannot check them, so the screen says "Confirmed by Mona on 3 May", never "Internet is blocked". vlan_id 0 = not about one network. If the number of a network changes, its tick no longer matches and the warning returns.';
 
 ---------------------------------------------------------------- directories
 CREATE TABLE directories (
@@ -591,6 +682,8 @@ CREATE INDEX directory_sync_runs_idx ON directory_sync_runs (directory_id, start
 COMMENT ON TABLE directory_sync_runs IS 'History behind Last sync and Sync now.';
 
 ---------------------------------------------------------------- users
+ALTER TABLE wifi_network_access ADD FOREIGN KEY (directory_group_id) REFERENCES directory_groups ON DELETE CASCADE;
+
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
@@ -603,6 +696,9 @@ CREATE TABLE users (
   site_id uuid REFERENCES sites ON DELETE SET NULL,
   directory_id uuid REFERENCES directories ON DELETE CASCADE,
   external_id text,
+  reference_number text,
+  fixed_ipv4 inet CHECK (family(fixed_ipv4) = 4),
+  fixed_ipv6_prefix cidr CHECK (family(fixed_ipv6_prefix) = 6),
   directory_state text CHECK (directory_state IN ('ok','disabled','locked','expired','password_expired','missing')),
   plan_id uuid REFERENCES plans ON DELETE NO ACTION,
   plan_source text NOT NULL DEFAULT 'manual' CHECK (plan_source IN ('manual','directory','default')),
@@ -626,6 +722,33 @@ CREATE INDEX users_expiry_idx ON users (expires_at) WHERE deleted_at IS NULL;
 CREATE INDEX users_search_idx ON users USING gin ((username::text || ' ' || coalesce(full_name,'') || ' ' || coalesce(email::text,'')) gin_trgm_ops);
 COMMENT ON TABLE users IS 'Everyone and everything that can connect. Vouchers and password-less devices are users too, so plans, usage and history work the same for all. deleted_at supports Undo; rows are purged after 24 hours.';
 
+CREATE UNIQUE INDEX users_reference_idx ON users (tenant_id, reference_number) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX users_ipv4_idx ON users (tenant_id, fixed_ipv4) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX users_ipv6_idx ON users (tenant_id, fixed_ipv6_prefix) WHERE deleted_at IS NULL;
+
+CREATE TABLE departures (
+  user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  leaves_at timestamptz NOT NULL,
+  reason text NOT NULL DEFAULT 'admin' CHECK (reason IN ('admin','directory')),
+  keep_device_ids uuid[] NOT NULL DEFAULT '{}',
+  created_by uuid REFERENCES admins ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  done_at timestamptz,
+  result jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX departures_due_idx ON departures (leaves_at) WHERE done_at IS NULL;
+CREATE INDEX departures_admin_idx ON departures (created_by);
+COMMENT ON TABLE departures IS 'This person is leaving: at leaves_at the account is disabled, connections are ended, certificates cancelled, devices paused and Wi-Fi passwords changed. keep_device_ids stay, without an owner. result lists what was done.';
+
+CREATE TABLE user_second_factors (
+  user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  totp_secret_enc bytea NOT NULL,
+  confirmed_at timestamptz,
+  last_used_step bigint,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE user_second_factors IS 'Authenticator app for VPN logins (plans.vpn_second_step). last_used_step stops a code from being used twice.';
+
 CREATE TABLE user_credentials (
   user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
   nt_hash_enc bytea,
@@ -643,16 +766,17 @@ CREATE TABLE user_overrides (
   data_limit_bytes bigint CHECK (data_limit_bytes > 0),
   time_limit_seconds bigint CHECK (time_limit_seconds > 0),
   max_devices integer CHECK (max_devices > 0),
-  vlan_id integer CHECK (vlan_id BETWEEN 1 AND 4094),
+  network_id uuid REFERENCES networks ON DELETE NO ACTION,
   unlimited text[] NOT NULL DEFAULT '{}',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX user_overrides_network_idx ON user_overrides (network_id);
 COMMENT ON TABLE user_overrides IS 'Personal limits that replace the plan''s limits. NULL means use the plan; names in unlimited remove that limit.';
 
 CREATE TABLE user_reply_items (
   user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
   brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
-  mode text NOT NULL CHECK (mode IN ('normal','slow')),
+  mode text NOT NULL CHECK (mode IN ('normal','slow','page')),
   packet text NOT NULL CHECK (packet IN ('accept','coa')),
   position smallint NOT NULL,
   attribute text NOT NULL,
@@ -692,11 +816,13 @@ CREATE TABLE client_devices (
   location_note text,
   source text NOT NULL CHECK (source IN ('admin','import','self_registered','seen')),
   may_skip_login boolean NOT NULL DEFAULT false,
-  vlan_id integer CHECK (vlan_id BETWEEN 1 AND 4094),
-  internet_access text CHECK (internet_access IN ('allowed','local_only')),
+  network_id uuid REFERENCES networks ON DELETE NO ACTION,
   wifi_password_enc bytea,
   wifi_password_changed_at timestamptz,
+  fixed_ipv4 inet CHECK (family(fixed_ipv4) = 4),
+  fixed_ipv6_prefix cidr CHECK (family(fixed_ipv6_prefix) = 6),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused')),
+  paused_reason text CHECK (paused_reason IN ('admin','not_seen','owner_left')),
   expires_at timestamptz,
   is_random_mac boolean GENERATED ALWAYS AS ((('x' || substr(mac::text,1,2))::bit(8) & B'00000010') <> B'00000000') STORED,
   remembered_until timestamptz,
@@ -705,15 +831,19 @@ CREATE TABLE client_devices (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, mac),
   CHECK (user_id IS NOT NULL OR may_skip_login),
-  CHECK (may_skip_login OR (device_group_id IS NULL AND plan_id IS NULL AND vlan_id IS NULL
-         AND internet_access IS NULL AND wifi_password_enc IS NULL))
+  CHECK (paused_reason IS NULL OR status = 'paused'),
+  CHECK (may_skip_login OR (device_group_id IS NULL AND plan_id IS NULL AND network_id IS NULL
+         AND wifi_password_enc IS NULL))
 );
 CREATE UNIQUE INDEX client_devices_login_idx ON client_devices (tenant_id, mac) WHERE may_skip_login;
 CREATE INDEX client_devices_mac_idx ON client_devices (tenant_id, mac);
 CREATE INDEX client_devices_group_idx ON client_devices (device_group_id);
 CREATE INDEX client_devices_plan_idx ON client_devices (plan_id);
+CREATE INDEX client_devices_network_idx ON client_devices (network_id);
+CREATE UNIQUE INDEX client_devices_ipv4_idx ON client_devices (tenant_id, fixed_ipv4);
+CREATE UNIQUE INDEX client_devices_ipv6_idx ON client_devices (tenant_id, fixed_ipv6_prefix);
 CREATE INDEX client_devices_site_idx ON client_devices (site_id);
-COMMENT ON TABLE client_devices IS 'Phones, laptops, printers and so on. A device without an owner (user_id NULL) must be allowed to connect by its address. may_skip_login = connects without a typed login. plan_id, vlan_id and internet_access are optional and win over the group.';
+COMMENT ON TABLE client_devices IS 'Phones, laptops, printers and so on. A device without an owner (user_id NULL) must be allowed to connect by its address. may_skip_login = connects without a typed login. plan_id and network_id are optional and win over the group. For a code that many people share (voucher_batches.people_per_code), each device is one person: it belongs to the code and its usage is counted for itself.';
 ALTER TABLE allowance_adjustments ADD FOREIGN KEY (client_device_id) REFERENCES client_devices ON DELETE CASCADE;
 CREATE INDEX allowance_adjustments_device_idx ON allowance_adjustments (client_device_id);
 
@@ -786,6 +916,7 @@ CREATE TABLE voucher_batches (
   valid_for_seconds bigint,
   valid_from text NOT NULL DEFAULT 'first_login' CHECK (valid_from IN ('first_login','creation')),
   use_before timestamptz,
+  people_per_code integer NOT NULL DEFAULT 1 CHECK (people_per_code BETWEEN 1 AND 10000),
   created_by uuid REFERENCES admins ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -875,6 +1006,24 @@ CREATE TABLE allowed_sites (
   UNIQUE (guest_page_id, host)
 );
 COMMENT ON TABLE allowed_sites IS 'Sites guests may reach before logging in (walled garden).';
+
+CREATE TABLE guest_stays (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+  site_id uuid NOT NULL REFERENCES sites ON DELETE CASCADE,
+  room text NOT NULL,
+  last_name text NOT NULL,
+  user_id uuid NOT NULL UNIQUE REFERENCES users ON DELETE CASCADE,
+  arrives_at timestamptz NOT NULL,
+  leaves_at timestamptz NOT NULL,
+  source text NOT NULL CHECK (source IN ('admin','import','api')),
+  external_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, site_id, external_id),
+  CHECK (leaves_at > arrives_at)
+);
+CREATE INDEX guest_stays_room_idx ON guest_stays (site_id, lower(room), leaves_at);
+COMMENT ON TABLE guest_stays IS 'Hotel guests who sign in with room number and last name. One guest account per stay holds the plan, so the room shares one allowance. It expires at leaves_at.';
 
 CREATE TABLE guest_requests (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -1220,6 +1369,22 @@ CREATE UNIQUE INDEX messages_dedupe_idx ON messages (dedupe_key) WHERE dedupe_ke
 CREATE INDEX messages_tenant_idx ON messages (tenant_id, created_at DESC);
 CREATE INDEX messages_user_idx ON messages (user_id);
 COMMENT ON TABLE messages IS 'Log of sent messages, without their content. dedupe_key stops the 80% notice from being sent twice in one period.';
+
+CREATE TABLE log_targets (
+  id uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id uuid REFERENCES tenants ON DELETE CASCADE,
+  name text NOT NULL,
+  host text NOT NULL,
+  port integer NOT NULL DEFAULT 6514 CHECK (port BETWEEN 1 AND 65535),
+  protocol text NOT NULL DEFAULT 'tls' CHECK (protocol IN ('tls','tcp','udp')),
+  ca_certificate text,
+  events text[] NOT NULL DEFAULT '{logins,audit,alerts}',
+  enabled boolean NOT NULL DEFAULT true,
+  last_sent_at timestamptz,
+  last_error text
+);
+CREATE INDEX log_targets_tenant_idx ON log_targets (tenant_id);
+COMMENT ON TABLE log_targets IS 'Central log servers (syslog, RFC 5424) that receive logins, changes by admins and alerts. NULL tenant = whole installation.';
 
 CREATE TABLE alert_rules (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
