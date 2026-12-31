@@ -27,9 +27,9 @@ flowchart TD
 | Users | Users | `/users` | List, filters, bulk actions | 2 | L13 |
 | | User details | `/users/{id}` | Usage, devices, history, quick actions | 2 (usage: 3) | L14 |
 | | Import | `/users/import` | Template, preview with errors, import | 2 | L15 |
-| | Devices without a password | `/users/devices` | Printers, cameras, TVs | 5 | L13 pattern |
-| | Block list | `/users/blocked` | | 5 | L13 pattern |
-| Plans | Plans | `/plans` | Cards, order by dragging or with buttons, copy | 2 | L16 |
+| | Devices without a password | `/users/devices` | Printers, cameras, TVs and other IoT by MAC address: simple form and bulk import | 5 | L13 pattern |
+| | Block list | `/users/blocked` | People and devices that may never connect; add, remove, reason | 5 | L13 pattern |
+| Plans | Plans | `/plans` | Cards with the number of users on each plan, order by dragging or with buttons, copy | 2 | L16 |
 | | Edit plan | `/plans/{id}` | All limits, what each brand supports | 2 | L16 |
 | Live | Live sessions | `/sessions` | Who is online, disconnect, change speed | 3 | L17 |
 | | History and failed logins | `/sessions/history` | Search, plain reasons | 3 | L17 |
@@ -42,8 +42,8 @@ flowchart TD
 | | Sales | `/guests/sales` | Prices, sales report | 6 | L21 pattern |
 | Reports | Reports | `/reports` | Charts, tables, export, by email | 3 | L21 |
 | Help & tools | Why can't this person connect? | `/tools/why` | Plain answer and fix | 6 (reasons: 3) | L22 |
-| | Test a login | `/tools/test` | | 2 | L09 |
-| | Self-test, logs, support bundle | `/tools/system` | | 6 | L22 |
+| | Test a login | `/tools/test` | Try a user name and password, see the reason | 2 | L09 |
+| | Self-test, logs, support bundle | `/tools/system` | Check everything, live log, download for support | 6 | L22 |
 | | What this system can and can't do | `/help/limits` | Known limits | 2, completed in 7 | text page |
 | Settings | Overview | `/settings` | Groups as cards | 1 | L23 |
 

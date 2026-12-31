@@ -147,7 +147,9 @@ Every check prints a plain sentence and, on a problem, what to do.
 
 1. Check this server. 2. Add package sources and install packages. 3. Set up the database. 4. Install EasyRADIUS. 5. Create keys, passwords and the first web certificate. 6. Configure FreeRADIUS and test it. 7. Set up the firewall and services. 8. Check that everything works.
 
-- Full log in `/var/log/easyradius/install.log`; secrets are never written to it.
+- Every step prints clear progress ("Step 3 of 8: Setting up the database…"). Full log file in `/var/log/easyradius/install.log`; secrets are never written to it.
+- On failure it says which step failed, why in plain words, how to fix it, and that the same command can be run again. An unsupported system gets a clear message with the list of supported ones.
+- All secrets and passwords are generated randomly on the server. There are no default credentials anywhere, not even for the first admin.
 - Every step records completion in `/var/lib/easyradius/install-state.json` and checks the real state first, so a second run continues or repairs (idempotent).
 - Without a keyboard (`curl … | sudo bash`) questions are read from `/dev/tty`; `--yes` accepts the safe answers for automation.
 - The end shows `Open https://<server-ip> in your browser to start setup` and a one-time setup code. The code stops a stranger from claiming a new cloud server before its owner opens the page.
@@ -171,7 +173,8 @@ The installer reads the SSH daemon's real ports (`sshd -T`), the port of the cur
 
 | Package | Source |
 |---|---|
-| FreeRADIUS | InkBridge Networks 3.2 repository, pinned above the distribution's packages |
+| FreeRADIUS on x86-64 | InkBridge Networks 3.2 repository, pinned above the distribution's packages |
+| FreeRADIUS on ARM64 | Our release: built from the official release tag, checksum verified, because InkBridge has no ARM64 packages ([ADR 0012](decisions/0012-arm64-packages.md)) |
 | PostgreSQL 18 | Ubuntu 26.04: own archive. Others: PostgreSQL's repository (PGDG) |
 | Caddy | Official Caddy repository |
 | Python 3.14 | Bundled in the release, the same on every system ([ADR 0003](decisions/0003-stack.md)) |
@@ -179,7 +182,7 @@ The installer reads the SSH daemon's real ports (`sshd -T`), the port of the cur
 
 ### 2.7 Cloud servers
 
-A guide per situation: which ports to open in the cloud firewall or security group, public versus private address, and why routers on the internet must connect with RADIUS over TLS (3.12).
+The installer works the same on a physical server, a virtual machine and a cloud VPS; only the address check (2.1) reacts to the difference. A short guide for cloud servers explains which ports to open in the cloud firewall or security group, public versus private address, and why routers on the internet must connect with RADIUS over TLS (3.12).
 
 ---
 
@@ -324,6 +327,7 @@ One change at a time (database lock). Versions are kept in `config_versions`, an
 ### 3.12 Remote sites, IPv6 and routing
 
 - RADIUS over TLS on port 2083, with a certificate for each device from the built-in authority. The certificate, not the IP address, identifies the device. This solves changing addresses and many devices behind one address.
+- The product never recommends plain RADIUS over the open internet: guides, help and the wizard offer TLS or a VPN for remote sites.
 - Adding a UDP device with a public IP address shows a strong warning and offers TLS instead.
 - IPv4 and IPv6 are both listened on when the machine has them (see 2.1).
 - Realm routing (Advanced) builds `proxy.conf` from `realm_routes`.
@@ -2809,7 +2813,21 @@ Deletes and bulk changes store what is needed to reverse them in `bulk_operation
 
 ### 8.18 In-app help
 
-Help texts are Markdown files per page and per setting in both languages, checked by CI: every setting needs a "What is this?" text. The page "What this system can and can't do" lists the known limits, and the same notes appear next to the matching settings.
+Help texts are Markdown files per page and per setting in both languages, checked by CI: every setting needs a "What is this?" text. The page "What this system can and can't do" lists the five known limits of the specification: it decides who connects but does not block websites or filter content; speed and usage are only as accurate as the router; phones use random Wi-Fi addresses; company Windows 11 laptops should use certificates; Google Workspace users need a different login method, which is set up automatically. It also states our own findings (F13, NAT, Docker limits), and the same notes appear next to the matching settings.
+
+### 8.19 Guides and README
+
+| Guide | Where | Phase |
+|---|---|---|
+| Short README with screenshots | `README.md` | 7 (kept correct from Phase 1) |
+| "Getting started in 15 minutes" | `docs/guides/` | 7 |
+| Cloud servers: public address, cloud firewall ports | `docs/guides/` | 1 |
+| One guide per router brand | `brands/<key>/guide.*.md`, shown in the app and linked from `docs/guides/` | 2 |
+| Automatic certificates: AD Certificate Services, Microsoft Intune, Google endpoint management, Apple and Android profiles | `docs/guides/` and in the app | 4 |
+| Second server | `docs/guides/` | 6 |
+| Admin guide and troubleshooting | `docs/guides/` | grows with each phase, completed in 7 |
+
+Every guide exists in English and Arabic and uses the words of the glossary.
 
 ---
 

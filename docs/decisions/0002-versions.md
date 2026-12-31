@@ -8,4 +8,4 @@ Status: proposed (Phase 0)
 
 **Alternatives.** Distribution packages: too old (Ubuntu 24.04 has FreeRADIUS 3.2.3). PostgreSQL 19: too new for a product aimed at people who cannot debug it. MariaDB: no Row-Level Security.
 
-**Consequences.** Three outside package sources must be reachable during installation. If one has no package for a system, that system cannot be supported; see the open points in [version-check](../version-check.md).
+**Consequences.** Three outside package sources must be reachable during installation. All three have packages for every supported system, except FreeRADIUS on ARM64, which [ADR 0012](0012-arm64-packages.md) solves.

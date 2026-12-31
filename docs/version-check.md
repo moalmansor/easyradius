@@ -8,7 +8,7 @@ Checked on 31 December 2026. Repeat at the start of every phase.
 
 | Software | In the specification | Current | Use | Evidence |
 |---|---|---|---|---|
-| FreeRADIUS | 3.2.10 | **3.2.11** (26 Nov 2026) | **3.2.11 or newer, never older** | Confirmed: git tags and ChangeLog. 3.2.12 is in preparation, not released |
+| FreeRADIUS | 3.2.10 | **3.2.11** (26 Nov 2026) | **3.2.11 or newer, never older** | Confirmed: git tags, ChangeLog and official packages for all four systems (x86-64 only, see F14). 3.2.12 is in preparation, not released |
 | Ubuntu LTS | 24.04, 26.04 | 24.04, 26.04.1 | Both | Confirmed in the archive; 26.04.1 released in August 2026 |
 | Debian | 12, 13 | 13 stable, 12 in LTS | Both; recommend 13 | Confirmed: Debian 12 moved to the LTS team on 12 July 2026, until 30 June 2028. x86-64 and ARM64 stay covered |
 | PostgreSQL | any | 19.0, 18.7 | **18.7 or newer 18.x** | Confirmed tags. 19 is only weeks old |
@@ -26,7 +26,7 @@ Checked on 31 December 2026. Repeat at the start of every phase.
 
 | Software | Finding | What we do |
 |---|---|---|
-| FreeRADIUS | 3.2.11 has "many security fixes"; its ChangeLog says **all earlier 3.2 versions "are deprecated, and should not be used"**. Reported: CVE-2026-127029 (EAP-SIM overflow), CVE-2026-127030 (EAP-FAST), and a length check in EAP-MSCHAPv2 | Installer refuses to finish with a version below 3.2.11. SIM and FAST are never loaded |
+| FreeRADIUS | 3.2.11 has "many security fixes"; its ChangeLog says **all earlier 3.2 versions "are deprecated, and should not be used"**. The official security page (25 Nov 2026) lists one **critical** flaw in EAP-TTLS and high ones in EAP-MSCHAPv2, TEAP, EAP-SIM, EAP-FAST and DHCP. We use TTLS and MSCHAPv2, so 3.2.10 would be exposed | Installer refuses to finish with a version below 3.2.11. SIM and FAST are never loaded |
 | FreeRADIUS | Clients read from SQL ignore the global BlastRADIUS settings unless a new option is on, and `limit_proxy_state` is `auto` by default | We do not read clients from SQL, and write both settings explicitly for each device |
 | PostgreSQL | Reported: the 12 November 2026 releases (18.7 and others) fix 52 security problems | Minimum 18.7 |
 | Starlette | Several 2026 problems (file upload, path matching), fixed up to 1.11.2 | Minimum 1.11.2 |
@@ -54,14 +54,25 @@ The specification itself is not changed. Each item has a decision, collected in 
 | F11 | RADIUS over UDP is being deprecated (section 4) | Correct; the IETF text is still a draft (version 10) | Wording "is planned to be deprecated" |
 | F12 | Brand list (section 2) | Many vendors do not document which RADIUS attributes their devices follow | Unproven features are shown as "Not tested yet" ([architecture 4.2](architecture.md#42-attribute-mapping)) |
 | F13 | "80% and 100%" and mid-session blocking (section 4) | Devices report every few minutes, so a limit can be passed by one interval of traffic | Stated in the help |
+| F14 | ARM64, with the official packages (section 1) | The official repository has x86-64 packages only | On ARM64, our release provides packages built from the unchanged official release ([ADR 0012](decisions/0012-arm64-packages.md)) |
 
 ## 4 Could not be checked
 
-<!-- UNCHECKED -->
+| Point | Why | When it is settled |
+|---|---|---|
+| Building the ARM64 packages | Phase 0 has no code; only the build instructions were read | Phase 1, first task |
+| Third-party report of a newer Caddy flaw (CVE-2026-77281) | Not found in an official source | Phase 1 version check |
+| Exact end of support of Ubuntu 24.04 and 26.04 | Not read from an official page | Phase 1 version check |
+| Current Samba version and advisories | Only news pages found; Samba is needed only for domain join | Phase 4 version check |
+| Whether Apple's 825-day limit applies to Wi-Fi certificates (F9) | Needs a real iPhone | Phase 4 |
+| How real routers react to each attribute (F12) | Needs the devices | Pilot, and each brand as devices become available |
+| Removing a device from FreeRADIUS while it runs | Adding and changing were tested on 3.2.11, removing was not | Phase 2 tests |
+
+Checked and in order: FreeRADIUS 3.2.11 packages contain all five modules the specification names; PostgreSQL 18.7 exists for all four systems on x86-64 and ARM64; Caddy 2.11.9 on both; the official FreeRADIUS Docker image on both.
 
 ## 5 Sources
 
-- FreeRADIUS: [source and ChangeLog](https://github.com/FreeRADIUS/freeradius-server/blob/v3.2.x/doc/ChangeLog), [security page](https://www.freeradius.org/security/)
+- FreeRADIUS: [source and ChangeLog](https://github.com/FreeRADIUS/freeradius-server/blob/v3.2.x/doc/ChangeLog), [security page](https://www.freeradius.org/security/), [official packages](https://packages.inkbridgenetworks.com/)
 - Windows: [KB5127648](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/10/kb5127648-windows-11-24h2-25h2-26h2-security-update)
 - Debian: [Bookworm handed over to the LTS team](https://www.debian.org/News/2026/20260712.en.html) · Ubuntu: [26.04.1 released](https://discourse.ubuntu.com/t/ubuntu-26-04-1-lts-released/86808)
 - PostgreSQL: [report on the November 2026 release](https://corgea.com/research/cve-2026-6460-116318-116330-116314-120145-postgresql-18-7-52-security-fixes-november-2026)
