@@ -4,7 +4,7 @@ Last update: 31 December 2026
 
 ## Where to resume
 
-**Phase 0 is complete and waits for the owner.** Its pull request is open and must not be merged by Claude.
+**Phase 0 is complete and waits for the owner.** Its [pull request](https://github.com/moalmansor/easyradius/pull/86) is open and must not be merged by Claude.
 
 After the owner has merged it:
 
