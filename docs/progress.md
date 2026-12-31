@@ -40,7 +40,7 @@ After the owner has merged it:
 
 | Check | Result |
 |---|---|
-| Design coverage: every requirement has a design reference, and every reference was opened and compared | Pass, after four gaps were found and closed (guides and README, installer error messages, cloud and virtual servers, known limits) |
+| Design coverage: every requirement has a design reference that exists; a script compared the texts, and the 54 weak matches were read by hand | Pass, after four gaps were found and closed (guides and README, installer error messages, cloud and virtual servers, known limits) |
 | Data model loaded into PostgreSQL 18.7; foreign keys indexed; behavior tests | Pass |
 | FreeRADIUS 3.2.11: new device and changed device password without a restart | Pass |
 | Diagrams (11), links between documents | Pass |
