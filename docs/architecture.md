@@ -221,7 +221,7 @@ Everything is written from templates into `/etc/easyradius/radius/<version>/`; `
 2. The device id (from the client's short name, or the certificate for RADIUS over TLS) gives the site and the organization. User names only need to be unique inside one organization.
 3. `radius.precheck(device, username, mac)` runs. It answers with "go on" or a reason code: unknown user, blocked, locked after wrong passwords, too many attempts, paused, expired, not allowed for this organization.
 4. The password or certificate is checked: PAP, CHAP, MS-CHAP, EAP, or the device's address (3.11).
-5. `radius.authorize(user, device, mac)` applies the plan: allowed hours, devices at once, validity, data and time left. It returns either a reason code or the reply attributes.
+5. `radius.authorize(user, device, mac, Wi-Fi name)` finds the plan, the separate network and the internet setting (3.18) and applies them: allowed hours, devices at once, validity, data and time left. It returns either a reason code or the reply attributes.
 6. `rlm_sqlcounter` instances run as the counter stage for data and time. They use `reset = never` with our query, because their own reset supports only one time zone and days 1–28 ([ADR 0005](decisions/0005-allowance-counters.md)).
 7. The result is written to `login_events`, with a reason code but never a password.
 
@@ -229,7 +229,7 @@ For EAP, steps 3 and 5 use the real (inner) identity, not the anonymous outer on
 
 ### 3.4 Reply attributes
 
-When a plan, a personal limit or a brand file is saved, the app compiles it for each brand in use into `plan_reply_items` / `user_reply_items` in the same transaction. At login only a simple read is needed. `radius.authorize` adds the values that depend on the moment:
+When a plan, a personal limit or a brand file is saved, the app compiles it for each brand in use into `plan_reply_items` / `user_reply_items` in the same transaction. Separate network and internet access are compiled into `network_reply_items`, because a device or device group can override them. At login only a simple read is needed. `radius.authorize` adds the values that depend on the moment:
 
 - `Session-Timeout` = the smallest of: time allowance left, end of the allowed hours, account expiry, maximum session length.
 - `Idle-Timeout`, `Acct-Interim-Interval` (default 300 seconds), `Class` (links the login to its usage reports).
@@ -322,7 +322,8 @@ One change at a time (database lock). Versions are kept in `config_versions`, an
 | VPN and generic devices | PAP, MS-CHAPv2, and CHAP. CHAP needs a readable password, which the specification forbids storing for chosen passwords, so CHAP works with system-made VPN passwords and vouchers only ([ADR 0006](decisions/0006-password-storage.md)) |
 | Vouchers | The code is both user name and password. The hotspot page may also ask only for the code |
 | Guest page | The brand's login method (MikroTik form, UniFi controller API, Coova and others), always over HTTPS; see 8.15 |
-| Devices without a password | MAC address in any common format is normalized, then matched with `user_devices.may_skip_login` |
+| Devices without a password | MAC address in any common format is normalized, then matched with `client_devices.may_skip_login`. It needs no user (3.18) |
+| Personal Wi-Fi password | The access point asks with the MAC address; the answer carries the password of that device or its group (3.20) |
 
 ### 3.12 Remote sites, IPv6 and routing
 
@@ -339,6 +340,8 @@ One change at a time (database lock). Versions are kept in `config_versions`, an
 ### 3.14 Separate networks and IP ranges
 
 VLAN: `Tunnel-Type = VLAN`, `Tunnel-Medium-Type = IEEE-802`, `Tunnel-Private-Group-Id`, plus brand extras. IP ranges: `rlm_sqlippool` with one pool per range. The screen says that this works only when the router lets the server hand out addresses (mostly VPN and PPPoE); on normal Wi-Fi the router's own DHCP does it.
+
+Separate networks can be set on a plan, a device group or a single device; 3.18 says which one wins. A network without internet is described in 3.19.
 
 ### 3.15 Custom settings for experts
 
@@ -371,7 +374,56 @@ One table in code maps each code to a title, an explanation and a suggested fix 
 | `method_not_supported` | The device used a login method this account can't use (e.g. PEAP with Google) | EAP |
 | `device_password_wrong`, `older_method_refused`, `unknown_device` | Router password doesn't match / router uses an older method / router not added | FreeRADIUS log |
 | `mac_not_registered` | This device isn't on the list | precheck |
+| `device_paused`, `device_expired` | This device is paused / its end date has passed | precheck |
+| `wrong_network_for_device` | This device can't use this Wi-Fi name, because it connects without a personal login | precheck |
+| `wifi_password_not_tried` | The list is fine and we sent the password, but the device did not finish connecting. The password typed into the device is probably wrong | no usage report within 2 minutes after a personal-password answer |
 | `unknown_error` | Something else, with the technical detail under Advanced | any |
+
+### 3.18 Devices without a password, with or without an owner
+
+A printer, camera or TV is a `client_devices` row that may connect by its address. It can belong to a user, to a device group, to both, or to nobody. A group ("Printers", "Cameras") is a `device_groups` row with an optional plan, separate network, internet setting and Wi-Fi password. Templates: Printers, Cameras, TVs and screens, Desk phones, Doors and sensors.
+
+Each value is looked up separately, and the first place that says something wins:
+
+| Value | 1st | 2nd | 3rd | Nothing set |
+|---|---|---|---|---|
+| Plan (speed, data, time, hours) | the device | its group | its owner's plan | No limits |
+| Separate network | the device | its group | the network of the plan found above | The Wi-Fi network's normal one |
+| Internet access | the device | its group | the plan found above | Allowed |
+| Personal Wi-Fi password | the device | its group | — | None |
+
+- The device page shows every value with its origin, for example "Network 30, from the group Cameras".
+- **Usage** is counted for the owner, as with a phone. If the device has no owner, or it or its group has its own plan, usage is counted for the device itself (`subject_kind = 'device'`), so a camera never uses up a person's allowance.
+- Moving a device to another network ends its connection, because devices only get a new address when they reconnect.
+- Deleting a user deletes their owned devices. The confirmation lists them and offers "Keep them without an owner".
+- An address can be copied by an attacker. Therefore a device that connects by address is never accepted on a secure network (`wifi_networks.kind = 'secure'`), and the help recommends a separate network, best without internet. The answer is recorded as `wrong_network_for_device`.
+- The Wi-Fi name is read from `Called-Station-Id`. If a brand does not send it, the rule cannot be applied and the device page of that router says so.
+
+### 3.19 Local network only (no internet)
+
+**The router does the blocking. This system only tells it which network the device belongs to.** The option exists on a device, a device group and a plan, and always needs a separate network.
+
+1. The device is placed on the chosen separate network (3.14).
+2. Where the brand supports it, the answer also carries a role or rule name (`block_internet` in the brand file). The name is always `easyradius-local-only`, and the brand's instructions create it. If the name is missing on the router, some brands refuse the device, so the instructions create it before the option is used.
+3. The screen shows the router steps for **every** brand in use (4.4), each with a tick "I have done this on the router". Until it is ticked, a yellow note says: "Internet is not blocked yet. The router must do this." After the tick it says "Confirmed by Mona on 3 May", never "Internet is blocked", because the system cannot check it.
+4. The instructions end with a test from a device on that network: a website must not open, the printer must still print.
+
+- Rules block IPv4 **and** IPv6, and keep local services that devices need: address (DHCP), name and time service, and the printer or recorder itself.
+- Some brands accept only one role per device. There the local-only role replaces the plan's role (`replaces_plan_role`), and the plan page says that the plan's speed must then be set inside that role.
+- The help says plainly that cameras with a cloud app and automatic firmware updates stop working without internet.
+
+### 3.20 Personal Wi-Fi password for a device or group
+
+For devices that cannot use secure company Wi-Fi. One Wi-Fi name, but every device or group has its own password. Vendors call it PPSK, iPSK, DPSK, MPSK or ePSK.
+
+- **How it works.** The access point sends the device's MAC address. FreeRADIUS answers with that device's password, its network and its plan. The access point then compares the password. The server never sees what was typed.
+- **So the MAC address must be on the list.** New devices are added by hand, by import, or from the list "Tried to connect". Optionally, unknown devices may join one chosen group (`unknown_devices_group_id`). This is off by default, and there can be only one such group per Wi-Fi name, because the server cannot tell which password was typed.
+- **Finding the owner of a password without the MAC address** is possible for a few brands that send extra data (FreeRADIUS module `rlm_dpsk`). The FreeRADIUS authors strongly advise against it, because every password must be tried. We do not use it ([ADR 0016](decisions/0016-personal-wifi-password.md)).
+- **Storage.** The password must be readable, because the access point needs it. It is therefore always made by the system (16 easy-to-read characters), encrypted like other secrets, and given to FreeRADIUS through `radius.authorize` with the key of the connection.
+- **On the wire.** `Tunnel-Password`, Aruba and most others hide it with the router's password. **Cisco and MikroTik send it readable inside the answer.** For those two the screen requires a protected or local connection between router and server, and never offers the feature over plain RADIUS from the internet.
+- **Changing** a password: the affected devices must be updated by hand. The confirmation lists how many.
+- **Limits, shown in the help:** mostly WPA2 only, so the 6 GHz band of newer access points is usually not available; phones with a private address must turn it off for this Wi-Fi.
+- **Fallback: MAC login on a normal-password network.** For brands without personal passwords: one ordinary Wi-Fi password for all, and the server allows only listed addresses and chooses their network. The screen calls it "less safe" and explains why: the shared password is known to many, and addresses can be copied.
 
 ---
 
@@ -397,6 +449,8 @@ features:                        # yes | no | partial | unverified, with an opti
   guest_page:       { support: "yes", adapter: mikrotik }
   data_limit:       { support: "yes" }
   mac_login:        { support: "yes" }
+  personal_wifi_password: { support: "partial", note: { en: "Older Wi-Fi driver only", ar: "مع برنامج الـ Wi-Fi الأقدم فقط" } }
+  block_internet:   { support: "partial", note: { en: "By a rule on the router", ar: "بقاعدة على الراوتر" } }
 evidence:                        # where each claim comes from; shown to maintainers
   - { feature: speed_limit, source: "https://help.mikrotik.com/docs/spaces/ROS/pages/328097/RADIUS", tested: null }
 dictionary: null                 # optional extra dictionary file in this folder
@@ -409,6 +463,13 @@ reply:
   separate_network:
     - { use: standard_vlan }     # the three tunnel attributes from 3.14
     - { attribute: Mikrotik-Wireless-VLANID, value: "{vlan_id}" }
+  personal_wifi_password:
+    readable_on_wire: true       # the screen then asks for a local or protected connection
+    items:
+      - { attribute: Mikrotik-Wireless-PSK, value: "{wifi_password}" }
+  block_internet:
+    replaces_plan_role: false    # true for brands that accept only one role
+    items: []                    # MikroTik: only the rule on the router
 command:                         # disconnect and change speed
   port: 3799
   identify: [User-Name, Acct-Session-Id, Framed-IP-Address, NAS-IP-Address]
@@ -417,10 +478,11 @@ mac_login: { format: "XX:XX:XX:XX:XX:XX", password: same_as_mac }
 guest_page:
   adapter: mikrotik              # one of the login adapters in 8.15
   allowed_sites_steps: walled_garden
-guide_variables: [server_address, device_password, coa_port, guest_page_url]
+guide_variables: [server_address, device_password, coa_port, guest_page_url, vlan_id, server_dns]
+guide_sections: [connect, secure_wifi, guest_page, separate_network, block_internet, personal_wifi_password]
 ```
 
-Rules for values: placeholders are `{down_kbps} {up_kbps} {down_bps} {up_bps} {data_left} {vlan_id} {plan_name} {slow_…}`, with only `+ - * // %` and `min()`. A small safe evaluator is used, not Python `eval`. A rule whose value is missing is skipped. Unlimited speed sends nothing.
+Rules for values: placeholders are `{down_kbps} {up_kbps} {down_bps} {up_bps} {data_left} {vlan_id} {plan_name} {wifi_password} {slow_…}`, with only `+ - * // %` and `min()`. A small safe evaluator is used, not Python `eval`. A rule whose value is missing is skipped. Unlimited speed sends nothing. `{wifi_password}` is never compiled into a table; it is filled in at login only. The schema requires the guide section `block_internet` in both languages for every brand.
 
 ### 4.2 Attribute mapping
 
@@ -452,6 +514,54 @@ pfSense and OPNsense appear as one entry in the wizard, as the specification lis
 
 Changing a device's brand rewrites its reply items and settings at once and offers **Setup instructions** for the new brand. Sessions that are already open keep the old values until the next login.
 
+### 4.4 Personal Wi-Fi password and blocking internet
+
+Status words: **Supported** = proven by us with real equipment. **Documented** = the vendor describes it. **To test** = shown as "Not tested yet". **No** = not possible from this system. Nothing is "Supported" yet, because Phase 0 has no equipment. In every case FreeRADIUS 3.2.11 was tested to send the attributes named here.
+
+**Personal Wi-Fi password**
+
+| Brand | Sent as | Status |
+|---|---|---|
+| MikroTik | `Mikrotik-Wireless-PSK` | Documented for the older `wireless` driver; to test for the newer `wifi` driver, which also has its own list of passwords in the router |
+| Ubiquiti UniFi | — | No, according to a community project. The controller has its own per-network passwords; the guide explains them. Fallback: MAC login |
+| TP-Link Omada | `Tunnel-Password` | Documented ("PPSK with RADIUS"), not on 6 GHz in this form |
+| Cisco Meraki | `Tunnel-Password` | Documented ("iPSK with RADIUS") |
+| Cisco Catalyst / WLC | `Cisco-AVPair` `psk-mode=ascii` and `psk=…` | Documented |
+| Aruba Central | `Aruba-MPSK-Passphrase` | Documented with Aruba's own server ClearPass; to test with ours |
+| Aruba Instant On | — | No, according to an undated staff answer; to test. Fallback: MAC login |
+| Ruckus | `Ruckus-DPSK` (a key calculated from password and Wi-Fi name) | Documented as "External DPSK"; the calculation is to test |
+| Fortinet | `Tunnel-Password` | Documented from FortiOS 7.0.2; WPA3 from 7.4.5 |
+| Huawei | `Tunnel-Password` | To test. Only passwords stored in the controller are documented |
+| Ruijie / Reyee | `Tunnel-Password` | To test. Only passwords stored in the cloud are documented |
+| Grandstream | `Tunnel-Password` | To test; nothing found |
+| Cambium | not known | To test. "RADIUS-based ePSK" exists; the attributes were not found |
+| OpenWrt | `Tunnel-Password` | Documented (`ppsk` option, full `hostapd`) |
+| pfSense / OPNsense, CoovaChilli | — | No: they are not access points. The access point behind them decides |
+| Other / not sure | `Tunnel-Password` | To test |
+
+**Local network only.** "Also sent" is an extra; the rule on the router is needed for every brand.
+
+| Brand | Also sent | Status | What the instructions do on the router |
+|---|---|---|---|
+| MikroTik | — | Rule only | Firewall: drop traffic from the network's interface to the internet interface, for IPv4 and IPv6, above the general "allow" rule |
+| Ubiquiti UniFi | — | Rule only | Network settings: turn off internet access for this network. With another gateway: rule there |
+| TP-Link Omada | — | Rule only | Gateway access rule: deny from this network to the internet |
+| Cisco Meraki | `Filter-Id` = group policy | Documented | Group policy with firewall rules that allow private addresses and deny the rest |
+| Cisco Catalyst / WLC | `Filter-Id`, or `Airespace-ACL-Name` on older controllers | To test; public reports disagree | Access list on the controller, or a rule on the router |
+| Aruba Central / Instant On | `Aruba-User-Role`; Instant On to test | To test | Role that allows private addresses and denies the rest |
+| Ruckus | `Filter-Id` = role | To test | Role with a firewall profile |
+| Fortinet | `Fortinet-Group-Name` | To test | No policy from this network to the internet. FortiGate blocks what is not allowed |
+| Huawei | `Filter-Id` = number of an access list | To test | Access list that allows private addresses and denies the rest |
+| Ruijie / Reyee | — | Rule only | Gateway access control: deny from this network to the internet |
+| Grandstream | — | Rule only | Gateway firewall rule: deny from this network to the internet |
+| Cambium | — | Rule only | Rule on the router behind the access point |
+| pfSense / OPNsense | — | Rule only | Interface rules: allow local networks, no rule to the internet |
+| OpenWrt | — | Rule only | Firewall zone for this network without forwarding to `wan` |
+| CoovaChilli | — | Rule only | Firewall on the machine that runs it |
+| Other / not sure | — | Rule only | General steps: find "firewall" or "access rules", deny from this network to the internet |
+
+The brand names several places for the same thing, and menus change. The exact, clickable steps are written in the phase that builds the feature, with the version they were checked on. Brands with a single role (Meraki, Cisco, Aruba, Ruckus, Fortinet, Huawei) have `replaces_plan_role: true`.
+
 ---
 
 ## 5 Data model (ERD)
@@ -468,7 +578,7 @@ Rules:
 
 ### 5.0 Overview
 
-74 tables. Solid lines are foreign keys. Dotted lines are plain ids without a foreign key (see the rule above). Each diagram shows key columns; the tables below it list every column.
+78 tables. Solid lines are foreign keys. Dotted lines are plain ids without a foreign key (see the rule above). Each diagram shows key columns; the tables below it list every column.
 
 ### 5.1 Organizations, admins and access
 
@@ -1084,6 +1194,22 @@ erDiagram
   }
   brands ||--o{ plan_reply_items : "brand_key"
   plans ||--o{ plan_reply_items : "plan_id"
+  network_reply_items {
+    uuid tenant_id PK,FK
+    text brand_key PK,FK
+    integer vlan_id PK
+    text internet_access PK
+    smallint position PK
+  }
+  brands ||--o{ network_reply_items : "brand_key"
+  router_steps {
+    uuid device_id PK,FK
+    text step PK
+    integer vlan_id PK
+    uuid confirmed_by FK
+  }
+  admins |o--o{ router_steps : "confirmed_by"
+  devices ||--o{ router_steps : "device_id"
   realm_routes {
     uuid id PK
     uuid tenant_id FK
@@ -1140,6 +1266,7 @@ Everything a plan gives its members. NULL means unlimited. A reset_day of 29 to 
 | `idle_timeout_seconds` | integer | yes |  |  |
 | `max_session_seconds` | integer | yes |  |  |
 | `vlan_id` | integer | yes |  |  |
+| `internet_access` | text |  | `'allowed'` |  |
 | `ip_pool_id` | uuid | yes |  | FK → ip_pools(id) |
 | `dns_filter_profile` | text | yes |  |  |
 | `price_minor` | bigint | yes |  |  |
@@ -1151,7 +1278,7 @@ Unique: `(tenant_id, priority) DEFERRABLE INITIALLY DEFERRED`
 
 Indexes: `UNIQUE plans_name_idx btree (tenant_id, lower(name)) WHERE (archived_at IS NULL)`; `UNIQUE plans_one_default btree (tenant_id) WHERE is_default`; `plans_pool_idx btree (ip_pool_id)`
 
-Checks: `CHECK (((data_limit_bytes IS NULL) = (data_period IS NULL)))`; `CHECK (((time_limit_seconds IS NULL) = (time_period IS NULL)))`; `CHECK (((on_limit = 'block') OR ((slow_down_kbps IS NOT NULL) AND (slow_up_kbps IS NOT NULL))))`; `CHECK ((data_limit_bytes > 0))`; `CHECK ((data_period = ANY (ARRAY['day', 'week', 'month', 'total'])))`; `CHECK ((down_kbps > 0))`; `CHECK ((idle_timeout_seconds > 0))`; `CHECK ((max_devices > 0))`; `CHECK ((max_session_seconds > 0))`; `CHECK ((on_limit = ANY (ARRAY['block', 'slow'])))`; `CHECK ((price_minor >= 0))`; `CHECK (((reset_day >= 1) AND (reset_day <= 31)))`; `CHECK (((reset_hour >= 0) AND (reset_hour <= 23)))`; `CHECK (((reset_weekday >= 1) AND (reset_weekday <= 7)))`; `CHECK ((slow_down_kbps > 0))`; `CHECK ((slow_up_kbps > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((time_period = ANY (ARRAY['day', 'month', 'total'])))`; `CHECK ((up_kbps > 0))`; `CHECK ((valid_for_seconds > 0))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
+Checks: `CHECK (((data_limit_bytes IS NULL) = (data_period IS NULL)))`; `CHECK (((time_limit_seconds IS NULL) = (time_period IS NULL)))`; `CHECK (((internet_access = 'allowed') OR (vlan_id IS NOT NULL)))`; `CHECK (((on_limit = 'block') OR ((slow_down_kbps IS NOT NULL) AND (slow_up_kbps IS NOT NULL))))`; `CHECK ((data_limit_bytes > 0))`; `CHECK ((data_period = ANY (ARRAY['day', 'week', 'month', 'total'])))`; `CHECK ((down_kbps > 0))`; `CHECK ((idle_timeout_seconds > 0))`; `CHECK ((internet_access = ANY (ARRAY['allowed', 'local_only'])))`; `CHECK ((max_devices > 0))`; `CHECK ((max_session_seconds > 0))`; `CHECK ((on_limit = ANY (ARRAY['block', 'slow'])))`; `CHECK ((price_minor >= 0))`; `CHECK (((reset_day >= 1) AND (reset_day <= 31)))`; `CHECK (((reset_hour >= 0) AND (reset_hour <= 23)))`; `CHECK (((reset_weekday >= 1) AND (reset_weekday <= 7)))`; `CHECK ((slow_down_kbps > 0))`; `CHECK ((slow_up_kbps > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((time_period = ANY (ARRAY['day', 'month', 'total'])))`; `CHECK ((up_kbps > 0))`; `CHECK ((valid_for_seconds > 0))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
 
 #### `app.plan_hours`
 
@@ -1250,6 +1377,42 @@ Indexes: `plan_reply_items_brand_idx btree (brand_key)`
 
 Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
 
+#### `app.network_reply_items`
+
+Compiled answer for each separate network and internet setting in use, per brand. vlan_id 0 = no separate network. Kept apart from the plan, because a device or group can override it. replaces_plan_role = this brand accepts only one role, so the plan's role is not sent as well.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `tenant_id` | uuid |  |  | PK; FK → tenants(id), on delete cascade |
+| `brand_key` | text |  |  | PK; FK → brands(key), on delete cascade |
+| `vlan_id` | integer |  |  | PK |
+| `internet_access` | text |  |  | PK |
+| `position` | smallint |  |  | PK |
+| `attribute` | text |  |  |  |
+| `op` | text |  | `':='` |  |
+| `value` | text |  |  |  |
+| `replaces_plan_role` | boolean |  | `false` |  |
+
+Indexes: `network_reply_items_brand_idx btree (brand_key)`
+
+Checks: `CHECK ((internet_access = ANY (ARRAY['allowed', 'local_only'])))`
+
+#### `app.router_steps`
+
+Steps that only a person can do in the router, ticked as done. The system cannot check them, so the screen says "Confirmed by Mona on 3 May", never "Internet is blocked".
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `device_id` | uuid |  |  | PK; FK → devices(id), on delete cascade |
+| `step` | text |  |  | PK |
+| `vlan_id` | integer |  |  | PK |
+| `confirmed_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `confirmed_at` | timestamptz |  | `now()` |  |
+
+Indexes: `router_steps_admin_idx btree (confirmed_by)`
+
+Checks: `CHECK ((step = 'block_internet'))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
+
 #### `app.realm_routes`
 
 Advanced: forward logins of other domains to another RADIUS server.
@@ -1326,16 +1489,38 @@ erDiagram
   allowance_adjustments {
     uuid id PK
     uuid user_id FK
+    uuid client_device_id FK
     uuid created_by FK
   }
+  client_devices |o--o{ allowance_adjustments : "client_device_id"
   admins |o--o{ allowance_adjustments : "created_by"
-  users ||--o{ allowance_adjustments : "user_id"
-  user_devices {
+  users |o--o{ allowance_adjustments : "user_id"
+  device_groups {
+    uuid id PK
+    uuid tenant_id FK
+    uuid plan_id FK
+  }
+  plans |o--o{ device_groups : "plan_id"
+  client_devices {
     uuid id PK
     uuid tenant_id FK
     uuid user_id FK
+    uuid device_group_id FK
+    uuid plan_id FK
+    uuid site_id FK
   }
-  users ||--o{ user_devices : "user_id"
+  device_groups |o--o{ client_devices : "device_group_id"
+  plans |o--o{ client_devices : "plan_id"
+  sites |o--o{ client_devices : "site_id"
+  users |o--o{ client_devices : "user_id"
+  wifi_networks {
+    uuid id PK
+    uuid tenant_id FK
+    uuid site_id FK
+    uuid unknown_devices_group_id FK
+  }
+  sites |o--o{ wifi_networks : "site_id"
+  device_groups |o--o{ wifi_networks : "unknown_devices_group_id"
   blocks {
     uuid id PK
     uuid tenant_id FK
@@ -1471,7 +1656,7 @@ Unique: `(directory_id, external_id)`
 
 Indexes: `UNIQUE users_username_idx btree (tenant_id, username) WHERE (deleted_at IS NULL)`; `users_plan_idx btree (plan_id)`; `users_site_idx btree (site_id)`; `users_expiry_idx btree (expires_at) WHERE (deleted_at IS NULL)`; `users_search_idx gin (((((((username) \|\| ' ') \|\| COALESCE(full_name, '')) \|\| ' ') \|\| COALESCE((email), ''))) gin_trgm_ops)`
 
-Checks: `CHECK ((directory_state = ANY (ARRAY['ok', 'disabled', 'locked', 'expired', 'password_expired', 'missing'])))`; `CHECK ((kind = ANY (ARRAY['person', 'guest', 'voucher', 'mac_device'])))`; `CHECK ((plan_source = ANY (ARRAY['manual', 'directory', 'default'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused', 'disabled'])))`
+Checks: `CHECK ((directory_state = ANY (ARRAY['ok', 'disabled', 'locked', 'expired', 'password_expired', 'missing'])))`; `CHECK ((kind = ANY (ARRAY['person', 'guest', 'voucher'])))`; `CHECK ((plan_source = ANY (ARRAY['manual', 'directory', 'default'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused', 'disabled'])))`
 
 #### `app.user_credentials`
 
@@ -1530,41 +1715,97 @@ Add 1 GB more and Reset this month's usage. Usage history itself is never change
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
 | `id` | uuid |  | `uuidv7()` | PK |
-| `user_id` | uuid |  |  | FK → users(id), on delete cascade |
+| `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
+| `client_device_id` | uuid | yes |  | FK → client_devices(id), on delete cascade |
 | `kind` | text |  |  |  |
 | `amount` | bigint | yes |  |  |
 | `period_start` | timestamptz |  |  |  |
 | `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
 | `created_at` | timestamptz |  | `now()` |  |
 
-Indexes: `allowance_adjustments_user_idx btree (user_id, period_start)`; `allowance_adjustments_admin_idx btree (created_by)`
+Indexes: `allowance_adjustments_user_idx btree (user_id, period_start)`; `allowance_adjustments_admin_idx btree (created_by)`; `allowance_adjustments_device_idx btree (client_device_id)`
 
-Checks: `CHECK (((kind = 'reset_usage') = (amount IS NULL)))`; `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_usage'])))`
+Checks: `CHECK ((num_nonnulls(user_id, client_device_id) = 1))`; `CHECK (((kind = 'reset_usage') = (amount IS NULL)))`; `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_usage'])))`
 
-#### `app.user_devices`
+#### `app.device_groups`
 
-Phones, laptops, printers and so on. may_skip_login = connects by its address without a password (printers, or Register my device).
+Groups of devices without a password, for example Printers or Cameras, with their own plan, separate network, internet access and personal Wi-Fi password. NULL = not decided here, so the plan decides.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
 | `id` | uuid |  | `uuidv7()` | PK |
 | `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
-| `user_id` | uuid |  |  | FK → users(id), on delete cascade |
+| `name` | text |  |  |  |
+| `template_key` | text | yes |  |  |
+| `plan_id` | uuid | yes |  | FK → plans(id) |
+| `vlan_id` | integer | yes |  |  |
+| `internet_access` | text | yes |  |  |
+| `wifi_password_enc` | bytea | yes |  |  |
+| `wifi_password_changed_at` | timestamptz | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
+| `updated_at` | timestamptz |  | `now()` |  |
+
+Unique: `(tenant_id, name)`
+
+Indexes: `device_groups_plan_idx btree (plan_id)`
+
+Checks: `CHECK (((internet_access IS DISTINCT FROM 'local_only') OR (vlan_id IS NOT NULL)))`; `CHECK ((internet_access = ANY (ARRAY['allowed', 'local_only'])))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
+
+#### `app.client_devices`
+
+Phones, laptops, printers and so on. A device without an owner (user_id NULL) must be allowed to connect by its address. may_skip_login = connects without a typed login. plan_id, vlan_id and internet_access are optional and win over the group.
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
+| `device_group_id` | uuid | yes |  | FK → device_groups(id) |
+| `plan_id` | uuid | yes |  | FK → plans(id) |
+| `site_id` | uuid | yes |  | FK → sites(id), on delete set null |
 | `mac` | macaddr |  |  |  |
 | `label` | text | yes |  |  |
 | `device_type` | text | yes |  |  |
+| `location_note` | text | yes |  |  |
 | `source` | text |  |  |  |
 | `may_skip_login` | boolean |  | `false` |  |
+| `vlan_id` | integer | yes |  |  |
+| `internet_access` | text | yes |  |  |
+| `wifi_password_enc` | bytea | yes |  |  |
+| `wifi_password_changed_at` | timestamptz | yes |  |  |
+| `status` | text |  | `'active'` |  |
+| `expires_at` | timestamptz | yes |  |  |
 | `is_random_mac` | boolean | yes | `generated` |  |
 | `remembered_until` | timestamptz | yes |  |  |
+| `first_seen_at` | timestamptz | yes |  |  |
 | `last_seen_at` | timestamptz | yes |  |  |
 | `created_at` | timestamptz |  | `now()` |  |
 
 Unique: `(user_id, mac)`
 
-Indexes: `UNIQUE user_devices_login_idx btree (tenant_id, mac) WHERE may_skip_login`; `user_devices_mac_idx btree (tenant_id, mac)`
+Indexes: `UNIQUE client_devices_login_idx btree (tenant_id, mac) WHERE may_skip_login`; `client_devices_mac_idx btree (tenant_id, mac)`; `client_devices_group_idx btree (device_group_id)`; `client_devices_plan_idx btree (plan_id)`; `client_devices_site_idx btree (site_id)`
 
-Checks: `CHECK ((source = ANY (ARRAY['admin', 'import', 'self_registered', 'seen'])))`
+Checks: `CHECK (((user_id IS NOT NULL) OR may_skip_login))`; `CHECK ((may_skip_login OR ((device_group_id IS NULL) AND (plan_id IS NULL) AND (vlan_id IS NULL) AND (internet_access IS NULL) AND (wifi_password_enc IS NULL))))`; `CHECK ((internet_access = ANY (ARRAY['allowed', 'local_only'])))`; `CHECK ((source = ANY (ARRAY['admin', 'import', 'self_registered', 'seen'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused'])))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
+
+#### `app.wifi_networks`
+
+The Wi-Fi names of the organization and how people and devices connect to each. A device that connects by its address is accepted only on personal_password, shared_password and guest networks and on cables, never on secure ones. unknown_devices_group_id = devices not on the list join this group (off by default).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `id` | uuid |  | `uuidv7()` | PK |
+| `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
+| `site_id` | uuid | yes |  | FK → sites(id), on delete cascade |
+| `ssid` | text |  |  |  |
+| `kind` | text |  |  |  |
+| `unknown_devices_group_id` | uuid | yes |  | FK → device_groups(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
+
+Unique: `NULLS NOT DISTINCT (tenant_id, site_id, ssid)`
+
+Indexes: `wifi_networks_site_idx btree (site_id)`; `wifi_networks_group_idx btree (unknown_devices_group_id)`
+
+Checks: `CHECK (((unknown_devices_group_id IS NULL) OR (kind = ANY (ARRAY['personal_password', 'shared_password']))))`; `CHECK ((kind = ANY (ARRAY['secure', 'personal_password', 'shared_password', 'guest'])))`
 
 #### `app.blocks`
 
@@ -1885,10 +2126,10 @@ erDiagram
     uuid tenant_id FK
     uuid ca_id FK
     uuid user_id FK
-    uuid user_device_id FK
+    uuid client_device_id FK
   }
   certificate_authorities |o--o{ certificates : "ca_id"
-  user_devices |o--o{ certificates : "user_device_id"
+  client_devices |o--o{ certificates : "client_device_id"
   users |o--o{ certificates : "user_id"
 ```
 
@@ -1928,7 +2169,7 @@ All certificates. The Wi-Fi certificate and the web page certificate are always 
 | `purpose` | text |  |  |  |
 | `source` | text |  |  |  |
 | `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
-| `user_device_id` | uuid | yes |  | FK → user_devices(id), on delete set null |
+| `client_device_id` | uuid | yes |  | FK → client_devices(id), on delete set null |
 | `common_name` | text |  |  |  |
 | `alt_names` | text[] |  | `'{}'` |  |
 | `serial` | numeric | yes |  |  |
@@ -1944,7 +2185,7 @@ All certificates. The Wi-Fi certificate and the web page certificate are always 
 
 Unique: `(ca_id, serial)`; `(fingerprint_sha256)`
 
-Indexes: `certificates_tenant_idx btree (tenant_id, purpose)`; `certificates_user_idx btree (user_id)`; `certificates_device_idx btree (user_device_id)`; `certificates_expiry_idx btree (not_after) WHERE (is_active AND (revoked_at IS NULL))`
+Indexes: `certificates_tenant_idx btree (tenant_id, purpose)`; `certificates_user_idx btree (user_id)`; `certificates_device_idx btree (client_device_id)`; `certificates_expiry_idx btree (not_after) WHERE (is_active AND (revoked_at IS NULL))`
 
 Checks: `CHECK ((purpose = ANY (ARRAY['wifi_server', 'web', 'guest_page', 'radsec_server', 'radsec_device', 'user', 'device'])))`; `CHECK ((source = ANY (ARRAY['builtin', 'self_signed', 'lets_encrypt', 'uploaded'])))`
 
@@ -1959,6 +2200,7 @@ erDiagram
   sites |o..o{ radacct : "id only"
   devices |o..o{ radacct : "id only"
   users |o..o{ radacct : "id only"
+  client_devices |o..o{ radacct : "id only"
   plans |o..o{ radacct : "id only"
   radacct_archive {
     bigint radacctid PK
@@ -1967,30 +2209,34 @@ erDiagram
   tenants |o..o{ radacct_archive : "id only"
   users |o..o{ radacct_archive : "id only"
   usage_hourly {
-    uuid user_id PK
+    uuid subject_id PK
     timestamptz hour_start PK
     uuid device_id PK
   }
   users |o..o{ usage_hourly : "id only"
+  client_devices |o..o{ usage_hourly : "id only"
   devices |o..o{ usage_hourly : "id only"
   usage_daily {
-    uuid user_id PK
+    uuid subject_id PK
     date day PK
     uuid site_id PK
     uuid plan_id PK
   }
   users |o..o{ usage_daily : "id only"
+  client_devices |o..o{ usage_daily : "id only"
   plans |o..o{ usage_daily : "id only"
   sites |o..o{ usage_daily : "id only"
   usage_totals {
-    uuid user_id PK,FK
+    uuid subject_id PK
   }
-  users ||--o| usage_totals : "user_id"
+  users |o..o{ usage_totals : "id only"
+  client_devices |o..o{ usage_totals : "id only"
   login_events {
     bigint id PK
     timestamptz at PK
   }
   users |o..o{ login_events : "id only"
+  client_devices |o..o{ login_events : "id only"
   devices |o..o{ login_events : "id only"
   eap_attempts {
     uuid device_id PK
@@ -2055,6 +2301,7 @@ Live and recent sessions: the standard FreeRADIUS table plus our ids, stamped at
 | `site_id` | uuid | yes |  |  |
 | `device_id` | uuid | yes |  |  |
 | `user_id` | uuid | yes |  |  |
+| `client_device_id` | uuid | yes |  |  |
 | `plan_id` | uuid | yes |  |  |
 | `speed_mode` | text |  | `'normal'` |  |
 | `closed_by` | text | yes |  |  |
@@ -2102,6 +2349,7 @@ Older sessions in monthly partitions. Clean-up drops whole partitions.
 | `site_id` | uuid | yes |  |  |
 | `device_id` | uuid | yes |  |  |
 | `user_id` | uuid | yes |  |  |
+| `client_device_id` | uuid | yes |  |  |
 | `plan_id` | uuid | yes |  |  |
 | `speed_mode` | text |  | `'normal'` |  |
 | `closed_by` | text | yes |  |  |
@@ -2110,11 +2358,12 @@ Indexes: `radacct_archive_user_idx btree (user_id, acctstarttime DESC)`; `radacc
 
 #### `radius.usage_hourly`
 
-Usage added per local hour each time a device reports. Allowances are summed from here, so a session that crosses a reset is split correctly. Kept 93 days.
+Usage added per local hour each time a device reports. subject_id = the user, or the client device when it has no owner or has its own plan. Allowances are summed from here, so a session that crosses a reset is split correctly. Kept 93 days.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
-| `user_id` | uuid |  |  | PK |
+| `subject_id` | uuid |  |  | PK |
+| `subject_kind` | text |  |  |  |
 | `hour_start` | timestamptz |  |  | PK |
 | `device_id` | uuid |  |  | PK |
 | `tenant_id` | uuid |  |  |  |
@@ -2126,16 +2375,19 @@ Usage added per local hour each time a device reports. Allowances are summed fro
 
 Indexes: `usage_hourly_tenant_idx btree (tenant_id, hour_start)`
 
+Checks: `CHECK ((subject_kind = ANY (ARRAY['user', 'device'])))`
+
 #### `radius.usage_daily`
 
-Daily totals for reports and long history, in the organization time zone. Built from usage_hourly.
+Daily totals for reports and long history, in the organization time zone. Built from usage_hourly. A plan_id of zeros = no plan (a device with no limits).
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
-| `user_id` | uuid |  |  | PK |
+| `subject_id` | uuid |  |  | PK |
+| `subject_kind` | text |  |  |  |
 | `day` | date |  |  | PK |
 | `site_id` | uuid |  |  | PK |
-| `plan_id` | uuid |  |  | PK |
+| `plan_id` | uuid |  | `'00000000-0000-0000-0000-000000000000'` | PK |
 | `tenant_id` | uuid |  |  |  |
 | `bytes_in` | bigint |  | `0` |  |
 | `bytes_out` | bigint |  | `0` |  |
@@ -2144,16 +2396,21 @@ Daily totals for reports and long history, in the organization time zone. Built 
 
 Indexes: `usage_daily_tenant_idx btree (tenant_id, day)`
 
+Checks: `CHECK ((subject_kind = ANY (ARRAY['user', 'device'])))`
+
 #### `radius.usage_totals`
 
-Lifetime totals, for plans with a one-time (total) allowance. Not affected by history clean-up.
+Lifetime totals of a user or client device, for plans with a one-time (total) allowance. No FK; rows are removed when the user or device is really deleted. Not affected by history clean-up.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
-| `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
+| `subject_id` | uuid |  |  | PK |
+| `subject_kind` | text |  |  |  |
 | `bytes_total` | bigint |  | `0` |  |
 | `seconds_total` | bigint |  | `0` |  |
 | `updated_at` | timestamptz |  | `now()` |  |
+
+Checks: `CHECK ((subject_kind = ANY (ARRAY['user', 'device'])))`
 
 #### `radius.login_events`
 
@@ -2167,6 +2424,7 @@ Every sign-in attempt with a reason code that the interface turns into plain wor
 | `site_id` | uuid | yes |  |  |
 | `device_id` | uuid | yes |  |  |
 | `user_id` | uuid | yes |  |  |
+| `client_device_id` | uuid | yes |  |  |
 | `username` | text | yes |  |  |
 | `mac` | text | yes |  |  |
 | `method` | text | yes |  |  |
@@ -2246,6 +2504,7 @@ Legal record of who used which IP address, from which device and when. Insert-on
 | `person_label` | text | yes |  |  |
 | `contact` | text | yes |  |  |
 | `mac` | text | yes |  |  |
+| `client_device_id` | uuid | yes |  |  |
 | `ip` | inet | yes |  |  |
 | `ipv6` | inet | yes |  |  |
 | `device_name` | text | yes |  |  |
@@ -2575,7 +2834,7 @@ Every rule is checked on the server, together with the admin's organization and 
 
 | Method and path | Payload → result | P |
 |---|---|---|
-| GET, POST `/plans`; GET, PATCH, DELETE `/plans/{id}` | all fields of `plans`, `hours[]`; list includes the number of users | `plans.view` / `plans.manage` |
+| GET, POST `/plans`; GET, PATCH, DELETE `/plans/{id}` | all fields of `plans` including `internet_access`, `hours[]`; list includes the number of users | `plans.view` / `plans.manage` |
 | POST `/plans/{id}/duplicate`; PUT `/plans/order`; GET `/plans/templates` | `{name}` / `{ids[]}` | `plans.manage` |
 | GET `/plans/{id}/device-support` | what each brand in use can do with this plan | `plans.view` |
 | GET, POST, PATCH, DELETE `/ip-pools[/{id}]` | `{name, first, last}` | `plans.manage` |
@@ -2596,7 +2855,15 @@ Every rule is checked on the server, together with the admin's organization and 
 | POST `/devices/{id}/allow-older` | `{allow, confirm}` | `devices.manage` |
 | GET `/unknown-devices`; POST `/unknown-devices/{ip}/dismiss` | | `devices.view` / `devices.manage` |
 | GET, POST, PATCH, DELETE `/sites[/{id}]` | `{name, address, time_zone}` | `dashboard.view` / `sites.manage` |
-| GET, POST `/mac-devices`; PATCH, DELETE `/{id}`; POST `/import` | `{name, mac, plan_id, site_id}` | `users.view` / `users.manage` |
+| GET, POST `/client-devices`; GET, PATCH, DELETE `/{id}`; POST `/import` | `{label, mac, owner_id?, group_id?, plan_id?, vlan_id?, internet_access?, site_id?, expires_at?}` → effective values with their origin | `users.view` / `users.manage` |
+| GET `/client-devices/tried` | devices not on the list that tried to connect in the last 7 days | `users.view` |
+| POST `/client-devices/{id}/pause`, `/disconnect` | | `users.support` |
+| GET, POST `/device-groups`; PATCH, DELETE `/{id}`; GET `/device-groups/templates` | `{name, plan_id?, vlan_id?, internet_access?}`; delete asks where its devices go | `users.view` / `users.manage` |
+| POST `/client-devices/{id}/wifi-password`, `/device-groups/{id}/wifi-password` | `{confirm}` → new password, shown once, with QR code | `users.manage` |
+| GET the same paths | shows it again | `users.manage`, password again |
+| GET, POST, PATCH, DELETE `/wifi-networks[/{id}]` | `{ssid, kind, site_id?, unknown_devices_group_id?}` | `devices.view` / `devices.manage` |
+| GET `/devices/{id}/router-steps/block-internet` | `?vlan_id&language` → steps for this brand | `devices.view` |
+| PUT, DELETE the same path | "I have done this on the router" | `devices.manage` |
 
 **Sessions, reports and tools**
 
@@ -2683,6 +2950,7 @@ Fixed roles (6.2), optional limit to sites, and Row-Level Security in PostgreSQL
 
 - Master key: 32 random bytes in `/etc/easyradius/master.key` (root and `easyradius` only), never in the database. `*_enc` columns use AES-256-GCM with the table, column and row id as bound data; `key_version` allows rotation.
 - NT hashes are as valuable as passwords. They are encrypted with a separate key that only FreeRADIUS has; it is given to the database per connection (`open_query`), and only `radius.nt_hash()` uses it ([ADR 0006](decisions/0006-password-storage.md)).
+- Personal Wi-Fi passwords must be readable for the access point. They are made by the system, encrypted, and never written to logs or `login_events` (3.20).
 - Shared passwords of devices: 32 random characters, easy to copy, at least 20 if typed by hand.
 - Shown once at creation; later only after entering the admin password again, and recorded in the audit log.
 - Backups are encrypted with the admin's password (Argon2id → AES-256-GCM, in chunks) and contain the master key, so a restore on a new server works.
@@ -2705,6 +2973,8 @@ Database roles: `er_owner` (migrations), `er_app` (no superuser, Row-Level Secur
 | SQL injection through a RADIUS user name | FreeRADIUS escaping (`auto_escape`), functions with typed arguments, fuzz tests |
 | Malicious text in a RADIUS field shown in the dashboard | React escaping, CSP; CSV export neutralizes formulas |
 | Forged RADIUS answers | 3.13 |
+| Copied device address (MAC) | Never accepted on secure networks; separate network; block list (3.18) |
+| Wi-Fi password read between router and server | Local or protected connection required for Cisco and MikroTik (3.20) |
 | Webhook, SMTP or LDAP settings used to reach internal services | Super admin only, address checks for webhooks |
 | Harmful import file | Size limits, no macros, no XML entities, preview first |
 | Abuse of SMS codes | Limits per phone, MAC and day, plus a monthly budget cap |
@@ -2813,7 +3083,7 @@ Deletes and bulk changes store what is needed to reverse them in `bulk_operation
 
 ### 8.18 In-app help
 
-Help texts are Markdown files per page and per setting in both languages, checked by CI: every setting needs a "What is this?" text. The page "What this system can and can't do" lists the five known limits of the specification: it decides who connects but does not block websites or filter content; speed and usage are only as accurate as the router; phones use random Wi-Fi addresses; company Windows 11 laptops should use certificates; Google Workspace users need a different login method, which is set up automatically. It also states our own findings (F13, NAT, Docker limits), and the same notes appear next to the matching settings.
+Help texts are Markdown files per page and per setting in both languages, checked by CI: every setting needs a "What is this?" text. The page "What this system can and can't do" lists the five known limits of the specification: it decides who connects but does not block websites or filter content; speed and usage are only as accurate as the router; phones use random Wi-Fi addresses; company Windows 11 laptops should use certificates; Google Workspace users need a different login method, which is set up automatically. It also states our own findings (F13, NAT, Docker limits, and that only the router can block internet), and the same notes appear next to the matching settings.
 
 ### 8.19 Guides and README
 
@@ -2869,7 +3139,7 @@ The load test in Phase 7 uses 10,000 users, 300 logins and 100 usage reports per
 | 2 | Local users PAP and MS-CHAPv2; CHAP with a system-made password; voucher first use, validity from first login; expiry; allowed hours; devices at once; every brand's attributes compared with a stored expected reply; device added, changed and removed without restart; unknown device noticed; "Allow older devices" |
 | 3 | Start, interim, stop; more than 4 GB; reset across midnight, month end and daylight saving; limit reached → disconnect or slow (a small simulated router answers accept, refuse or nothing); Session-Timeout; stale sessions; Accounting-On; database away and back |
 | 4 | PEAP, TTLS, EAP-TLS good, expired, revoked and unknown certificate; TLS 1.1 refused; disabled methods refused; anonymous outer identity; Samba AD and OpenLDAP containers; Google and Entra with a simulated LDAPS server, plus a manual check with real accounts; 192-bit mode |
-| 5 | MAC login in all formats; VLAN and IP range; guest page with each adapter; lock and unlock; block list |
+| 5 | Devices with and without an owner; every combination of device, group and plan value (3.18); usage counted for the right one; a listed address refused on a secure network; local-only answer and personal password answer per brand compared with the stored expected answer; no Wi-Fi password in any log; OpenWrt `hostapd` as a real access point in software for personal passwords; MAC login in all formats; VLAN and IP range; guest page with each adapter; lock and unlock; block list |
 | 6 | RADIUS over TLS including disconnect back through the connection; realm routing; second server takes over; two organizations with the same user name |
 
 A test is never skipped or weakened to make a build pass. Real-device checks (phones, laptops, one router) belong to each phase's manual verification guide and to the pilot.
