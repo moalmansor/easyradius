@@ -100,6 +100,18 @@ The drawings come from one file, [wireframes.html](wireframes.html). Open it wit
 
 ![L23 Settings, English and Arabic](L23.png)
 
+### L27 Devices without a password
+
+![L27 Devices without a password, English and Arabic](L27.png)
+
+### L28 Device group
+
+![L28 Device group, English and Arabic](L28.png)
+
+### L29 Block internet on a network
+
+![L29 Block internet on a network, English and Arabic](L29.png)
+
 ## Users and guests (phone)
 
 ### L24 My account
@@ -128,3 +140,7 @@ The drawings come from one file, [wireframes.html](wireframes.html). Open it wit
 
 ![Live sessions, and Edit plan on a phone, English and Arabic](phone-3.png)
 
+
+### Devices without a password, and Device group
+
+![Devices and device group on a phone, English and Arabic](phone-4.png)

@@ -27,7 +27,8 @@ flowchart TD
 | Users | Users | `/users` | List, filters, bulk actions | 2 | L13 |
 | | User details | `/users/{id}` | Usage, devices, history, quick actions | 2 (usage: 3) | L14 |
 | | Import | `/users/import` | Template, preview with errors, import | 2 | L15 |
-| | Devices without a password | `/users/devices` | Printers, cameras, TVs and other IoT by MAC address: simple form and bulk import | 5 | L13 pattern |
+| | Devices without a password | `/users/devices` | Printers, cameras, TVs and other IoT by MAC address: simple form and bulk import | 5 | L27 |
+| | Device group | `/users/devices/groups/{id}` | Plan, separate network, internet, Wi-Fi password for a group | 5 | L28 |
 | | Block list | `/users/blocked` | People and devices that may never connect; add, remove, reason | 5 | L13 pattern |
 | Plans | Plans | `/plans` | Cards with the number of users on each plan, order by dragging or with buttons, copy | 2 | L16 |
 | | Edit plan | `/plans/{id}` | All limits, what each brand supports | 2 | L16 |
@@ -36,6 +37,8 @@ flowchart TD
 | Routers | Routers & access points | `/devices` | List, unknown devices | 2 | L18 |
 | | Add a device | `/devices/new` | Small wizard: brand, address, instructions, check | 2 | L07 |
 | | Device details | `/devices/{id}` | Status, features, brand, instructions | 2 | L18 |
+| | Block internet on a network | `/devices/{id}/block-internet` | Router steps for this brand, with a tick when done | 5 | L29 |
+| | Wi-Fi names | `/devices/wifi` | Which Wi-Fi names exist and how devices connect to each | 5 | L13 pattern |
 | Guests | Vouchers | `/guests/vouchers` | Create, print, status | 2 | L19 |
 | | Guest login page | `/guests/page` | Look, texts, methods, open sites | 5 | L20 |
 | | Requests | `/guests/requests` | Sponsor approval | 5 | L13 pattern |

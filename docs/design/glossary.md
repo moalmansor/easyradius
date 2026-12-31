@@ -31,6 +31,13 @@ A native Arabic speaker should review the Arabic column before Phase 1 ends.
 | Device address (MAC) | عنوان الجهاز (MAC) | Calling-Station-Id | A number that identifies a device, like 00:1B:63:84:45:E6. | رقم يعرّف الجهاز، مثل ‎00:1B:63:84:45:E6. |
 | Private Wi-Fi address | عنوان Wi-Fi خاص | MAC randomization | Phones may hide their real address. Turn this off for your network if you want the phone to be remembered. | قد تخفي الهواتف عنوانها الحقيقي. أوقف هذه الميزة لشبكتك إذا أردت أن يتذكر النظام الهاتف. |
 | Separate network for this plan | شبكة منفصلة لهذه الباقة | VLAN, tunnel attributes | Keeps groups apart, for example guests away from staff computers. | تفصل المجموعات، مثل إبعاد الضيوف عن أجهزة الموظفين. |
+| Device without a password | جهاز بلا كلمة مرور | MAB, MAC authentication, headless client | A printer, camera or TV that connects by its address, because nobody can type on it. | طابعة أو كاميرا أو تلفاز يتصل بعنوانه لأنه لا يمكن الكتابة عليه. |
+| Device group | مجموعة أجهزة | endpoint group, identity group | Similar devices with the same rules, for example Printers or Cameras. | أجهزة متشابهة لها القواعد نفسها، مثل الطابعات أو الكاميرات. |
+| Owner | المالك | — | The person a device belongs to. A device can also have no owner. | الشخص الذي يخصه الجهاز. ويمكن أن يكون الجهاز بلا مالك. |
+| Local network only (no internet) | الشبكة المحلية فقط (بلا إنترنت) | ACL, egress filter, Filter-Id | The device can reach your printers and computers but not the internet. Your router does the blocking. | يصل الجهاز إلى طابعاتك وحواسيبك دون الإنترنت. الراوتر هو الذي يمنع الإنترنت. |
+| Separate network | شبكة منفصلة | VLAN | A part of your network kept apart from the rest. Your router must know its number. | جزء من شبكتك معزول عن الباقي. يجب أن يكون رقمه معرّفًا في الراوتر. |
+| Personal Wi-Fi password | كلمة مرور Wi-Fi خاصة | PPSK, iPSK, DPSK, MPSK, ePSK | A Wi-Fi password that works only for this device or group. | كلمة مرور Wi-Fi تعمل لهذا الجهاز أو هذه المجموعة فقط. |
+| Wi-Fi name | اسم شبكة الـ Wi-Fi | SSID, WLAN | The name people see when they choose a Wi-Fi network. | الاسم الذي يظهر عند اختيار شبكة Wi-Fi. |
 | IP address range | نطاق عناوين IP | IP pool | The addresses this plan hands out. | العناوين التي توزعها هذه الباقة. |
 | Site | موقع | huntgroup | A branch or building with its own routers. | فرع أو مبنى له أجهزته الخاصة. |
 | Remote site connection | اتصال موقع بعيد | RadSec, RADIUS/TLS | A protected connection for branches over the internet. | اتصال محمي للفروع عبر الإنترنت. |
@@ -74,6 +81,8 @@ A native Arabic speaker should review the Arabic column before Phase 1 ends.
 | Slowed down | سرعة مخفّضة | Limit reached, the plan slows down |
 | Unused / In use / Expired | غير مستخدمة / قيد الاستخدام / منتهية | Voucher states |
 | Not tested yet | لم يُختبر بعد | We can't confirm this feature for this brand |
+| Not blocked yet | الإنترنت غير ممنوع بعد | The rule on the router has not been confirmed |
+| Less safe | أقل أمانًا | Works, but a safer way exists |
 
 ## 4 Rules for writing
 
