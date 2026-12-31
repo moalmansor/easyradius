@@ -1,0 +1,71 @@
+# Version and security check
+
+Checked on 31 December 2026. Repeat at the start of every phase.
+
+"Confirmed" means read from the project's own repository, package index or official page. "Reported" means found only in news or third-party pages.
+
+## 1 Versions to use
+
+| Software | In the specification | Current | Use | Evidence |
+|---|---|---|---|---|
+| FreeRADIUS | 3.2.10 | **3.2.11** (26 Nov 2026) | **3.2.11 or newer, never older** | Confirmed: git tags and ChangeLog. 3.2.12 is in preparation, not released |
+| Ubuntu LTS | 24.04, 26.04 | 24.04, 26.04.1 | Both | Confirmed in the archive; 26.04.1 released in August 2026 |
+| Debian | 12, 13 | 13 stable, 12 in LTS | Both; recommend 13 | Confirmed: Debian 12 moved to the LTS team on 12 July 2026, until 30 June 2028. x86-64 and ARM64 stay covered |
+| PostgreSQL | any | 19.0, 18.7 | **18.7 or newer 18.x** | Confirmed tags. 19 is only weeks old |
+| Python | any | 3.15.3, 3.14.11 | 3.14 (bundled) | Confirmed tags |
+| FastAPI / Starlette | suggested | 0.170.9 / 1.11.2 | These or newer | Confirmed on PyPI |
+| SQLAlchemy, Alembic, Pydantic | — | 2.1.10, 1.20.1, 2.14.4 | These or newer | PyPI |
+| psycopg, Procrastinate, cryptography | — | 3.3.11, 3.12.0, 51.0.1 | These or newer | PyPI |
+| Node.js (build only) | — | 26.15.1 LTS, 24.24.0 LTS | 24 LTS | nodejs.org |
+| React, TypeScript, Vite | suggested | 19.3.1, 7.1.2, 8.4.6 | These or newer | npm |
+| Tailwind CSS, Radix UI, shadcn | suggested | 4.3.5, 1.10.1, 4.24.1 | These or newer | npm |
+| React Router, i18next, Playwright | — | 8.5.5, 27.2.17, 1.66.1 | These or newer | npm |
+| Caddy | Nginx or Caddy | 2.11.9 | 2.11.9 or newer | Confirmed tag. Ubuntu's own packages (2.6.2) are far too old |
+
+## 2 Security findings
+
+| Software | Finding | What we do |
+|---|---|---|
+| FreeRADIUS | 3.2.11 has "many security fixes"; its ChangeLog says **all earlier 3.2 versions "are deprecated, and should not be used"**. Reported: CVE-2026-127029 (EAP-SIM overflow), CVE-2026-127030 (EAP-FAST), and a length check in EAP-MSCHAPv2 | Installer refuses to finish with a version below 3.2.11. SIM and FAST are never loaded |
+| FreeRADIUS | Clients read from SQL ignore the global BlastRADIUS settings unless a new option is on, and `limit_proxy_state` is `auto` by default | We do not read clients from SQL, and write both settings explicitly for each device |
+| PostgreSQL | Reported: the 12 November 2026 releases (18.7 and others) fix 52 security problems | Minimum 18.7 |
+| Starlette | Several 2026 problems (file upload, path matching), fixed up to 1.11.2 | Minimum 1.11.2 |
+| Vite | Critical and exploited: CVE-2026-140097, dev server only; fixed in 8.3.7 and others | Minimum 8.4.6; the dev server is never used on a server |
+| React Router | CVE-2026-139995 and -139996, framework mode only; fixed in 8.5.1 | Minimum 8.5.5; we do not use framework mode |
+| Caddy | Several 2026 problems fixed up to 2.11.4. One later report could not be confirmed | Minimum 2.11.9; check again in Phase 1 |
+| Python and npm packages above | No open advisories in PyPI or the npm advisory service on this date | Dependabot, `pip-audit` and `npm audit` in CI |
+
+## 3 What is out of date or technically wrong in the specification
+
+The specification itself is not changed. Each item has a decision, collected in [ADR 0011](decisions/0011-specification-findings.md), for the owner to approve with this pull request.
+
+| # | Specification | Finding | Proposal |
+|---|---|---|---|
+| F1 | FreeRADIUS 3.2.10 "at the time of writing" (section 1) | It has known security holes | 3.2.11 or newer. No conflict: the text asks for the latest stable release |
+| F2 | Open UDP 3799 on the server's firewall (section 1) | The *router* listens on 3799; the server only sends. Opening it on the server gives nothing and adds risk. Some Cisco devices use 1700 | Do not open it; allow outgoing; port set per brand |
+| F3 | CHAP for local users, but never plaintext passwords (section 4) | CHAP cannot be checked against a hash | CHAP works with system-made passwords (VPN password, vouchers), stored encrypted |
+| F4 | Usage resets with `sqlcounter` on any day, in the organization's time zone (section 4) | `rlm_sqlcounter` knows one time zone (the server's) and days 1–28 | Keep `sqlcounter`, but let our SQL function calculate the period |
+| F5 | FreeRADIUS "reloaded without dropping users" (section 4) | Reload does not re-read SQL, EAP, LDAP or client settings in 3.2 | Daily changes need no reload; the rest uses a tested restart of 1–2 seconds that disconnects nobody |
+| F6 | Windows 11 warning (section 4) | Correct, with one detail: the October 2026 update (KB5127648) affects PCs where Credential Guard is **off**; those with it on were blocked before. It also affects wired networks and VPN. Typed passwords still work | Same advice, wider wording; event 4025 added to the help |
+| F7 | TLS 1.3 allowed, with a compatibility switch (section 4) | FreeRADIUS 3.2.11 warns that most devices do not handle TLS 1.3 in EAP properly and leaves it off | Switch exists, off by default |
+| F8 | TEAP "consider" (section 4) | FreeRADIUS calls its TEAP support "very, very limited" | Advanced and marked experimental |
+| F9 | Wi-Fi certificate valid for 10 years (section 2) | Apple limits some TLS certificates to 825 days; whether that applies to Wi-Fi login could not be confirmed | 10 years, tested on real iPhones in Phase 4, with a prepared fallback |
+| F10 | Let's Encrypt (sections 1 and 4) | Certificates shrink to 64 days on 10 Feb 2027 and later to 45. Certificates for bare IP addresses now exist, valid about 6 days | Automatic renewal only; trusted certificate possible without a domain name when the server has a public IP |
+| F11 | RADIUS over UDP is being deprecated (section 4) | Correct; the IETF text is still a draft (version 10) | Wording "is planned to be deprecated" |
+| F12 | Brand list (section 2) | Many vendors do not document which RADIUS attributes their devices follow | Unproven features are shown as "Not tested yet" ([architecture 4.2](architecture.md#42-attribute-mapping)) |
+| F13 | "80% and 100%" and mid-session blocking (section 4) | Devices report every few minutes, so a limit can be passed by one interval of traffic | Stated in the help |
+
+## 4 Could not be checked
+
+<!-- UNCHECKED -->
+
+## 5 Sources
+
+- FreeRADIUS: [source and ChangeLog](https://github.com/FreeRADIUS/freeradius-server/blob/v3.2.x/doc/ChangeLog), [security page](https://www.freeradius.org/security/)
+- Windows: [KB5127648](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/10/kb5127648-windows-11-24h2-25h2-26h2-security-update)
+- Debian: [Bookworm handed over to the LTS team](https://www.debian.org/News/2026/20260712.en.html) · Ubuntu: [26.04.1 released](https://discourse.ubuntu.com/t/ubuntu-26-04-1-lts-released/86808)
+- PostgreSQL: [report on the November 2026 release](https://corgea.com/research/cve-2026-6460-116318-116330-116314-120145-postgresql-18-7-52-security-fixes-november-2026)
+- Let's Encrypt: [64-day certificates](https://letsencrypt.org/2026/10/07/64-day-certs.html), [upcoming features](https://letsencrypt.org/upcoming-features/), [IP address certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
+- RADIUS deprecation draft: [draft-ietf-radext-deprecating-radius](https://datatracker.ietf.org/doc/draft-ietf-radext-deprecating-radius/)
+- Vite: [CVE-2026-140097](https://cipherssecurity.com/vite-cve-2026-140097/) · React Router: [fixes](https://brandefense.io/security-news/react-router-route-discovery-deserialization-flaws/) · Starlette: [CVE-2026-155725](https://cveinfo.dev/cve/CVE-2026-155725)
+- Brands: [MikroTik RADIUS](https://help.mikrotik.com/docs/spaces/ROS/pages/328097/RADIUS), [Meraki sign-on page](https://documentation.meraki.com/General_Administration/Cross-Platform_Content/Configuring_RADIUS_Authentication_with_a_Sign-On_Splash_Page), [Meraki change of authorization](https://documentation.meraki.com/MR/Encryption_and_Authentication/Change_of_Authorization_with_RADIUS_(CoA)_on_MR_Access_Points), [Omada VLAN](https://www.tp-link.com/us/support/faq/4123/), [pfSense units](https://redmine.pfsense.org/issues/8074?tab=notes)
