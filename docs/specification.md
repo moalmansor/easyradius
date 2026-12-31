@@ -305,7 +305,7 @@ Add a short "What this system can and can't do" help page, and show the relevant
 
 ### 8.1 Branches, commits and pull requests
 - `main` is stable and is never committed to directly.
-- One branch per phase: `phase-0-architecture`, `phase-1-foundation`, `phase-2-core`, `phase-3-sessions`, `phase-3.5-pilot`, `phase-4-secure-wifi`, `phase-5-guests`, `phase-6-operations`, `phase-7-hardening`. Fixes outside a phase use `fix-<short-name>`.
+- One branch per phase: `phase-0-architecture`, `phase-1-foundation`, `phase-2-core`, `phase-3-sessions`, `phase-3.5-pilot`, `phase-4-secure-wifi`, `phase-5a-guests`, `phase-5b-devices`, `phase-6-operations`, `phase-7-hardening`. Fixes outside a phase use `fix-<short-name>`.
 - Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `chore:`. Commit small steps and push regularly.
 - Never force-push, rewrite history, or delete existing work.
 - One pull request per phase, from the phase branch into `main`, carrying the verification report (8.3) and screenshots of new pages.
@@ -381,9 +381,12 @@ When resuming: read `docs/specification.md`, `CLAUDE.md`, `docs/architecture.md`
 - EAP-PEAP, EAP-TTLS, EAP-TLS, built-in certificate authority, "Connect your device" page, Windows 11 handling.
 - Active Directory (with domain join), Google Workspace, Microsoft Entra ID, generic LDAP; directory group to plan mapping; organization-only access.
 
-**Phase 5: Guests, self-service and devices**
+**Phase 5a: Guests and self-service** (branch `phase-5a-guests`)
 - Guest login page, walled garden, SMS/email codes, sponsor approval, consent.
-- Self-service portal, MAC devices and "register my device", VLANs and IP pools, account safety rules.
+- Self-service portal, account safety rules.
+
+**Phase 5b: Devices and networks** (branch `phase-5b-devices`)
+- MAC devices and "register my device", VLANs and IP pools.
 
 **Phase 6: Operations**
 - "Why can't this person connect?", self-test, support bundle, log viewer.

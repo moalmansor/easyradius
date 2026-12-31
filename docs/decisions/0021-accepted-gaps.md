@@ -29,4 +29,4 @@ Status: **accepted by the owner on 31 December 2026** (G1 to G4 and all 21 items
 
 **Alternatives.** Named in each design section.
 
-**Consequences.** The data model grows from 78 to 88 tables. `specification.md` is unchanged; section X of the [checklist](../requirements-checklist.md) holds the new requirements.
+**Consequences.** The data model grows from 78 to 88 tables. The requirements in `specification.md` are unchanged; section X of the [checklist](../requirements-checklist.md) holds the new requirements.

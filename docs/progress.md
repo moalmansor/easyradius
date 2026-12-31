@@ -64,8 +64,7 @@ By merging, the owner accepts the proposals. Details are in [ADR 0011](decisions
 3. **F5**: daily changes need no reload; rare ones use a tested restart of 1–2 seconds.
 4. **F7**: TLS 1.3 for Wi-Fi logins is off until turned on.
 5. **F14**: on ARM64, FreeRADIUS comes from our own build of the official release.
-6. **Phase 5a and 5b**: `CLAUDE.md` and section 8.5 of the specification still name one Phase 5 and the branch `phase-5-guests`. [ADR 0020](decisions/0020-split-phase-5.md) applies until the owner updates them.
-7. All additions are in the checklist (section X). The text of `specification.md` is unchanged; the owner may want to add them there too.
+6. All additions are in the checklist (section X). In `specification.md` only the split of Phase 5 was changed ([ADR 0020](decisions/0020-split-phase-5.md)); the owner may want to add them there too.
 
 ## Needed from the owner later
 

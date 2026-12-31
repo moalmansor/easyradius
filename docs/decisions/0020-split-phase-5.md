@@ -15,4 +15,10 @@ Each has its own milestone and pull request. 5b starts after 5a is merged.
 
 **Alternatives.** 5b first: guests are asked for more often and do not need 5b.
 
-**Consequences.** `CLAUDE.md` and section 8.5 of the specification still name one Phase 5 and the branch `phase-5-guests`. Both are the owner's documents and were not changed. This record and [progress](../progress.md) apply until the owner updates them.
+**Consequences.** With the owner's approval of the same day, the owner's two documents now name both phases:
+
+- `CLAUDE.md`: the phase list and the branch list.
+- [Specification](../specification.md) section 8.5: "Phase 5" became "Phase 5a" and "Phase 5b" with their branch names. Its existing points were divided between them; none was added, removed or reworded.
+- Specification section 8.1: the branch list, so that it does not contradict section 8.5.
+
+Nothing else in the specification changed.

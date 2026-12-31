@@ -4,7 +4,7 @@ Status: **proposed; approved when the owner merges the Phase 0 pull request**
 
 **Context.** Section 7 asks to report anything that is out of date or technically wrong. The full list is in [version-check, section 3](../version-check.md#3-what-is-out-of-date-or-technically-wrong-in-the-specification).
 
-**Decision.** `specification.md` stays unchanged. Where a finding affects the work, the project follows the proposal. No requirement is dropped or postponed. Five change what the words of the specification literally say:
+**Decision.** `specification.md` stays unchanged for these findings. Where a finding affects the work, the project follows the proposal. No requirement is dropped or postponed. Five change what the words of the specification literally say:
 
 | Finding | Literal text | What will be built |
 |---|---|---|
