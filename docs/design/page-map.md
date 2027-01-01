@@ -32,7 +32,7 @@ flowchart TD
 | | Devices without a password | `/users/devices` | Printers, cameras, TVs and other IoT by MAC address: simple form and bulk import | 5b | L27 |
 | | Device group | `/users/devices/groups/{id}` | Plan, separate network, internet, Wi-Fi password for a group | 5b | L28 |
 | | Block list | `/users/blocked` | People and devices that may never connect; add, remove, reason | 5a | L13 pattern |
-| Plans | Plans | `/plans` | Cards with the number of users on each plan, order by dragging or with buttons, copy | 2 | L16 |
+| Plans | Plans | `/plans` | Cards with the number of users on each plan, copy; order by dragging or with buttons comes with company groups in phase 4 | 2 | L16 |
 | | Edit plan | `/plans/{id}` | All limits, what each brand supports | 2 | L16 |
 | | Special days | `/plans/calendar` | Holidays and other hours | 3 | L13 pattern |
 | Live | Live sessions | `/sessions` | Who is online, disconnect, change speed | 3 | L17 |
@@ -56,7 +56,7 @@ flowchart TD
 | | What this system can and can't do | `/help/limits` | [Full text](limits-page.md) | 2, completed in 7 | text page |
 | Settings | Overview | `/settings` | Groups as cards | 1 | L23 |
 
-**Settings pages**: Organization, language and time zone (1) · Admins and roles (1) · My account and two-factor (1) · Audit log (1) · Security (1) · Web page certificate (1) · Email (1 for password reset; test button) · Sites (6) · Company directory (4) · Wi-Fi certificate and certificate authority (4) · Text messages, WhatsApp, Telegram (5a and 6) · Message texts (3) · Alerts (6) · Central log server (6) · Backup and restore (6) · Updates (6) · Backup server (6) · Remote sites (6) · Privacy and legal records (6) · API keys and webhooks (6) · Import from an old system (6) · Organizations (6) · Demo mode (6) · Advanced: login methods (4), forwarding by domain (6), custom settings (6) · Run the setup wizard again (2).
+**Settings pages**: Organization, language and time zone (1) · Admins and roles (1) · My account and two-factor (1) · Audit log (1) · Security (1) · Web page certificate (1) · Email (1 for password reset; test button) · How people connect (2) · Address of this server (2) · Voucher cards (2) · Sites (2 simple list, under Routers; 6) · Company directory (4) · Wi-Fi certificate and certificate authority (4) · Text messages, WhatsApp, Telegram (5a and 6) · Message texts (3) · Alerts (6) · Central log server (6) · Backup and restore (6) · Updates (6) · Backup server (6) · Remote sites (6) · Privacy and legal records (6) · API keys and webhooks (6) · Import from an old system (6) · Organizations (6) · Demo mode (6) · Advanced: login methods (4), forwarding by domain (6), custom settings (6) · Run the setup wizard again (2).
 
 ## 2 For users and guests
 

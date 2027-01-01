@@ -31,6 +31,7 @@ Login passwords are stored in one of two ways, depending on "How will people con
 
 - **Secure Wi-Fi certificate and company directories** in the wizard belong to Phase 4, as planned. The wizard says so in one sentence, and passwords made today will already work with secure Wi-Fi.
 - **Ending open connections** when somebody is paused, disabled or deleted comes with Phase 3 (Disconnect). Until then the pages say: open connections stay until they end.
+- **Putting plans in order** belongs to Phase 4: the order only matters when somebody is in two company groups with different plans. The page map named it too early.
 - **Counting data and time** comes with Phase 3. Phase 2 records who is connected, because the limit "devices at once" needs it.
 - **Pictures in the router instructions** (requirement S2-42, "where possible"): we have no devices to take them from, and the makers' pictures are protected. The steps name each menu and give every value to copy.
 - The help page [What this system can and can't do](../design/limits-page.md) describes only what exists now. What comes later is called "a later update".
