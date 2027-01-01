@@ -17,6 +17,7 @@ from sqlalchemy import text
 from agent import probe
 from agent.actions import Actions
 from easyradius.radius.fr3.client import sign_in
+from easyradius.radius.fr3.server import machine_has_ipv6
 
 IMAGE = "freeradius/freeradius-server:3.2.11"
 SECRET = "a-shared-password-1"
@@ -58,6 +59,7 @@ def radius(server: Path) -> Iterator[str]:
     from easyradius.radius.interface import radius_server
 
     _known_secrets()
+    os.environ.pop("ER_IPV6", None)  # whatever this machine really has
     with system_session() as db:
         files = radius_server().build_config(configure.options(db))
     agent = _agent()
@@ -398,6 +400,21 @@ def test_add_change_and_remove_a_router_without_restart(world: World) -> None:
     world.sync()
     time.sleep(6)
     assert world.login("sara", "pw-of-sara", source=new, secret="another-password-2") is None
+
+
+@pytest.mark.skipif(
+    not machine_has_ipv6() and not os.environ.get("CI"), reason="this computer has no IPv6; GitHub's machines have it"
+)
+def test_a_router_with_an_ipv6_address(world: World) -> None:
+    world.person("sara", "pw-of-sara")
+    here = probe.Target("::1", SECRET)
+    assert sign_in(here, "sara", "pw-of-sara", "pap", (), timeout=2.0) is None
+    assert rows("SELECT host(address) FROM app.unknown_devices") == [("::1",)]
+    world.new_router("::1")
+    time.sleep(1.1)
+    answer = sign_in(here, "sara", "pw-of-sara", "pap", (), timeout=3.0)
+    assert accepted(answer), log_of(world.log)[-2000:]
+    assert refused(sign_in(here, "sara", "wrong", "pap", (), timeout=3.0))
 
 
 def test_older_devices_only_when_allowed(world: World) -> None:

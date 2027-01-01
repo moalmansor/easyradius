@@ -217,7 +217,7 @@ def test_unknown_router(boss, helper):
 def test_sites(boss, helper):
     first = boss("GET", "/sites")
     assert len(first) == 1
-    boss("DELETE", f"/sites/{first[0]['id']}", 422 if False else 409)
+    boss("DELETE", f"/sites/{first[0]['id']}", 409)
     second = boss("POST", "/sites", 201, name="Branch")
     boss("POST", "/sites", 409, name="Branch")
     made = router(boss, site_id=second["id"])

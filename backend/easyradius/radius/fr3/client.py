@@ -30,7 +30,7 @@ def _ms_chap2(username: str, password: str) -> tuple[tuple[int, bytes], ...]:
     """RFC 2759 and RFC 2548."""
     server, peer = os.urandom(16), os.urandom(16)
     name = username.rsplit("\\", 1)[-1].encode()
-    challenge = hashlib.sha1(peer + server + name, usedforsecurity=False).digest()[:8]
+    challenge = hashlib.sha1(peer + server + name, usedforsecurity=False).digest()[:8]  # nosemgrep (RFC 2759)
     key = nt_hash(password) + bytes(5)
     response = b"".join(_des(key[i : i + 7], challenge) for i in (0, 7, 14))
     return (
@@ -42,7 +42,8 @@ def _ms_chap2(username: str, password: str) -> tuple[tuple[int, bytes], ...]:
 
 def _chap(username: str, password: str) -> tuple[tuple[int, bytes], ...]:
     challenge, number = os.urandom(16), os.urandom(1)
-    digest = hashlib.md5(number + password.encode() + challenge, usedforsecurity=False).digest()
+    # RFC 2865 wants MD5 for CHAP.
+    digest = hashlib.md5(number + password.encode() + challenge, usedforsecurity=False).digest()  # nosemgrep
     return (
         (probe.USER_NAME, username.encode()),
         (_CHAP_PASSWORD, number + digest),

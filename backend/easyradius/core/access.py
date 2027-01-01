@@ -30,11 +30,14 @@ from .models import (
 
 log = logging.getLogger("easyradius.access")
 LOCK = 7_237_002
-PLAN_ITEMS, USER_ITEMS = (
-    text(f"INSERT INTO app.{kind}_reply_items ({kind}_id, profile, position, attribute, value)"  # noqa: S608
-         " VALUES (:owner, :profile, :position, :attribute, :value)")
-    for kind in ("plan", "user")
-)  # fmt: skip
+PLAN_ITEMS = text(
+    "INSERT INTO app.plan_reply_items (plan_id, profile, position, attribute, value)"
+    " VALUES (:owner, :profile, :position, :attribute, :value)"
+)
+USER_ITEMS = text(
+    "INSERT INTO app.user_reply_items (user_id, profile, position, attribute, value)"
+    " VALUES (:owner, :profile, :position, :attribute, :value)"
+)
 
 
 # ---------------------------------------------------------------- brands

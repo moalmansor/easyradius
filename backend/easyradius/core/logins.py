@@ -20,16 +20,19 @@ def key(db: Session) -> bytes:
 
 
 def seal(value: bytes, user: UUID, key: bytes) -> bytes:
-    """The id of the user is inside, so a value copied to another person does not work."""
+    """The id of the user is inside, so a value copied to another person does not work.
+
+    CBC, because pgcrypto must open it and has no mode that also proves who wrote it. Whoever could change these values
+    could write to the database, and could then let anybody in without them."""
     start = os.urandom(16)
     padder = PKCS7(128).padder()
     padded = padder.update(user.bytes + value) + padder.finalize()
-    cipher = Cipher(algorithms.AES(key), modes.CBC(start)).encryptor()
+    cipher = Cipher(algorithms.AES(key), modes.CBC(start)).encryptor()  # nosemgrep (see above)
     return start + cipher.update(padded) + cipher.finalize()
 
 
 def unseal(value: bytes, user: UUID, key: bytes) -> bytes:
-    cipher = Cipher(algorithms.AES(key), modes.CBC(value[:16])).decryptor()
+    cipher = Cipher(algorithms.AES(key), modes.CBC(value[:16])).decryptor()  # nosemgrep (see seal)
     unpadder = PKCS7(128).unpadder()
     plain = unpadder.update(cipher.update(value[16:]) + cipher.finalize()) + unpadder.finalize()
     if plain[:16] != user.bytes:

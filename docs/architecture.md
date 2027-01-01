@@ -218,7 +218,7 @@ Everything is written from templates into `/etc/easyradius/radius/<version>/`; F
 
 ### 3.3 What happens at a login
 
-1. FreeRADIUS checks the device, the shared password and the Message-Authenticator.
+1. FreeRADIUS checks the device and the shared password; our first rule checks the Message-Authenticator (3.13).
 2. The device id (from the client's short name, or the certificate for RADIUS over TLS) gives the site and the organization. User names only need to be unique inside one organization.
 3. `radius.precheck(device, username, mac)` runs. It answers with "go on" or a reason code: unknown user, blocked, locked after wrong passwords, too many attempts, paused, expired, not allowed for this organization, not allowed on this Wi-Fi name (3.24), or a login to the router itself (3.22).
 4. The password or certificate is checked: PAP, CHAP, MS-CHAP, EAP, or the device's address (3.11).
@@ -230,7 +230,7 @@ For EAP, steps 3 and 5 use the real (inner) identity, not the anonymous outer on
 
 ### 3.4 Reply attributes
 
-When a plan, a personal limit or a brand file is saved, the app compiles it for each brand in use into `plan_reply_items` / `user_reply_items` in the same transaction. The separate network is compiled into `network_reply_items`, once per number in use, because a device, device group or person can have another one. At login only a simple read is needed. `radius.authorize` adds the values that depend on the moment:
+When a plan, a personal limit or a brand file is saved, the app compiles it for each profile (a brand, or one model of a brand that wants other answers) into `plan_reply_items` / `user_reply_items` in the same transaction. The separate network is compiled into `network_reply_items`, once per number in use, because a device, device group or person can have another one. At login only a simple read is needed. `radius.authorize` adds the values that depend on the moment:
 
 - `Session-Timeout` = the smallest of: time allowance left, end of the allowed hours, account expiry, maximum session length.
 - `Idle-Timeout`, `Acct-Interim-Interval` (default 300 seconds), `Class` (links the login to its usage reports).
@@ -336,7 +336,7 @@ One change at a time (database lock). Versions are kept in `config_versions`, an
 
 ### 3.13 Protection against forged answers (BlastRADIUS)
 
-`require_message_authenticator = yes` and `limit_proxy_state = yes` globally **and** written in every device file (never `auto`, which is FreeRADIUS's own default for the second one). A device that does not send the attribute is refused, its reason is recorded, and the device page shows: "This device uses an older, less safe method — please update its firmware". "Allow older devices" is per device, needs a confirmation, is written to the audit log and stays visible as a yellow badge.
+Our own rule in the virtual server checks every login request for the `Message-Authenticator`, before anything else, and `limit_proxy_state = yes` is written in every device file (never `auto`, which is FreeRADIUS's own default). FreeRADIUS could refuse such requests by itself (`require_message_authenticator = yes`), but then nobody would learn which router it was ([ADR 0025](decisions/0025-phase-2-details.md)). Our own test login has the strict setting. A device that does not send the attribute gets no answer, its reason is recorded, and the device page shows: "This device uses an older, less safe method — please update its firmware". "Allow older devices" is per device, needs a confirmation, is written to the audit log and stays visible as a yellow badge.
 
 ### 3.14 Separate networks and IP ranges
 
@@ -686,7 +686,7 @@ Rules:
 
 ### 5.0 Overview
 
-88 tables. Solid lines are foreign keys. Dotted lines are plain ids without a foreign key (see the rule above). Each diagram shows key columns; the tables below it list every column.
+89 tables. Solid lines are foreign keys. Dotted lines are plain ids without a foreign key (see the rule above). Each diagram shows key columns; the tables below it list every column.
 
 ### 5.1 Organizations, admins and access
 
@@ -719,8 +719,8 @@ erDiagram
     uuid tenant_id FK
     text role_key FK
   }
-  tenants |o--o{ admins : "tenant_id"
   roles ||--o{ admins : "role_key"
+  tenants |o--o{ admins : "tenant_id"
   admin_sites {
     uuid admin_id PK,FK
     uuid site_id PK,FK
@@ -1233,7 +1233,7 @@ List of encrypted backups. The backup password is never stored in clear.
 
 Indexes: `backups_target_idx btree (target_id, created_at DESC)`
 
-Checks: `CHECK ((trigger = ANY (ARRAY['schedule', 'manual', 'before_update', 'before_restore'])))`; `CHECK ((status = ANY (ARRAY['running', 'done', 'failed'])))`
+Checks: `CHECK ((status = ANY (ARRAY['running', 'done', 'failed'])))`; `CHECK ((trigger = ANY (ARRAY['schedule', 'manual', 'before_update', 'before_restore'])))`
 
 #### `app.update_runs`
 
@@ -1281,11 +1281,11 @@ erDiagram
     uuid page_network_id FK
     uuid ip_pool_id FK
   }
-  tenants ||--o{ plans : "tenant_id"
-  networks |o--o{ plans : "network_id"
-  networks |o--o{ plans : "personal_devices_network_id"
-  networks |o--o{ plans : "page_network_id"
   ip_pools |o--o{ plans : "ip_pool_id"
+  networks |o--o{ plans : "network_id"
+  networks |o--o{ plans : "page_network_id"
+  networks |o--o{ plans : "personal_devices_network_id"
+  tenants ||--o{ plans : "tenant_id"
   plan_hours {
     uuid id PK
     uuid plan_id FK
@@ -1297,8 +1297,8 @@ erDiagram
     uuid site_id FK
     uuid plan_id FK
   }
-  sites |o--o{ calendar_exceptions : "site_id"
   plans |o--o{ calendar_exceptions : "plan_id"
+  sites |o--o{ calendar_exceptions : "site_id"
   pauses {
     uuid id PK
     uuid tenant_id FK
@@ -1306,9 +1306,9 @@ erDiagram
     uuid device_group_id FK
     uuid created_by FK
   }
-  plans |o--o{ pauses : "plan_id"
-  device_groups |o--o{ pauses : "device_group_id"
   admins |o--o{ pauses : "created_by"
+  device_groups |o--o{ pauses : "device_group_id"
+  plans |o--o{ pauses : "plan_id"
   admin_scopes {
     uuid id PK
     uuid admin_id FK
@@ -1316,52 +1316,59 @@ erDiagram
     uuid device_group_id FK
   }
   admins ||--o{ admin_scopes : "admin_id"
-  plans |o--o{ admin_scopes : "plan_id"
   device_groups |o--o{ admin_scopes : "device_group_id"
+  plans |o--o{ admin_scopes : "plan_id"
   brands {
     text key PK
   }
+  brand_profiles {
+    text key PK
+    text brand_key FK
+  }
+  brands ||--o{ brand_profiles : "brand_key"
   devices {
     uuid id PK
     uuid tenant_id FK
     uuid site_id FK
     text brand_key FK
+    text profile FK
     uuid radsec_certificate_id FK
     uuid allow_older_confirmed_by FK
   }
-  tenants ||--o{ devices : "tenant_id"
-  sites ||--o{ devices : "site_id"
-  brands ||--o{ devices : "brand_key"
   admins |o--o{ devices : "allow_older_confirmed_by"
+  brands ||--o{ devices : "brand_key"
+  brand_profiles ||--o{ devices : "profile"
   certificates |o--o{ devices : "radsec_certificate_id"
+  sites ||--o{ devices : "site_id"
+  tenants ||--o{ devices : "tenant_id"
   unknown_devices {
     inet address PK
   }
   plan_reply_items {
     uuid plan_id PK,FK
-    text brand_key PK,FK
+    text profile PK,FK
     text mode PK
     text packet PK
     smallint position PK
   }
   plans ||--o{ plan_reply_items : "plan_id"
-  brands ||--o{ plan_reply_items : "brand_key"
+  brand_profiles ||--o{ plan_reply_items : "profile"
   network_reply_items {
     uuid network_id PK,FK
     integer vlan_id PK
     text brand_key PK,FK
     smallint position PK
   }
-  networks ||--o{ network_reply_items : "network_id"
   brands ||--o{ network_reply_items : "brand_key"
+  networks ||--o{ network_reply_items : "network_id"
   router_steps {
     uuid device_id PK,FK
     text step PK
     integer vlan_id PK
     uuid confirmed_by FK
   }
-  devices ||--o{ router_steps : "device_id"
   admins |o--o{ router_steps : "confirmed_by"
+  devices ||--o{ router_steps : "device_id"
   realm_routes {
     uuid id PK
     uuid tenant_id FK
@@ -1405,7 +1412,7 @@ Separate networks with a name, for example Staff or Cameras. Plans, device group
 
 Unique: `(tenant_id, name)`
 
-Checks: `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`; `CHECK ((internet_access = ANY (ARRAY['allowed', 'local_only'])))`
+Checks: `CHECK ((internet_access = ANY (ARRAY['allowed', 'local_only'])))`; `CHECK (((vlan_id >= 1) AND (vlan_id <= 4094)))`
 
 #### `app.network_site_numbers`
 
@@ -1467,7 +1474,7 @@ Unique: `(tenant_id, priority) DEFERRABLE INITIALLY DEFERRED`
 
 Indexes: `UNIQUE plans_name_idx btree (tenant_id, lower(name)) WHERE (archived_at IS NULL)`; `UNIQUE plans_one_default btree (tenant_id) WHERE is_default`; `plans_pool_idx btree (ip_pool_id)`; `plans_network_idx btree (network_id)`; `plans_personal_network_idx btree (personal_devices_network_id)`; `plans_page_network_idx btree (page_network_id)`
 
-Checks: `CHECK ((down_kbps > 0))`; `CHECK ((up_kbps > 0))`; `CHECK ((data_limit_bytes > 0))`; `CHECK ((data_period = ANY (ARRAY['day', 'week', 'month', 'total'])))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((time_period = ANY (ARRAY['day', 'month', 'total'])))`; `CHECK (((reset_day >= 1) AND (reset_day <= 31)))`; `CHECK (((reset_weekday >= 1) AND (reset_weekday <= 7)))`; `CHECK (((reset_hour >= 0) AND (reset_hour <= 23)))`; `CHECK ((max_devices > 0))`; `CHECK ((on_limit = ANY (ARRAY['block', 'slow', 'page'])))`; `CHECK ((slow_down_kbps > 0))`; `CHECK ((slow_up_kbps > 0))`; `CHECK ((valid_for_seconds > 0))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`; `CHECK ((idle_timeout_seconds > 0))`; `CHECK ((max_session_seconds > 0))`; `CHECK ((max_registered_devices > 0))`; `CHECK ((price_minor >= 0))`; `CHECK (((data_limit_bytes IS NULL) = (data_period IS NULL)))`; `CHECK (((time_limit_seconds IS NULL) = (time_period IS NULL)))`; `CHECK (((on_limit <> 'slow') OR ((slow_down_kbps IS NOT NULL) AND (slow_up_kbps IS NOT NULL))))`
+Checks: `CHECK (((data_limit_bytes IS NULL) = (data_period IS NULL)))`; `CHECK (((time_limit_seconds IS NULL) = (time_period IS NULL)))`; `CHECK (((on_limit <> 'slow') OR ((slow_down_kbps IS NOT NULL) AND (slow_up_kbps IS NOT NULL))))`; `CHECK ((data_limit_bytes > 0))`; `CHECK ((data_period = ANY (ARRAY['day', 'week', 'month', 'total'])))`; `CHECK ((down_kbps > 0))`; `CHECK ((idle_timeout_seconds > 0))`; `CHECK ((max_devices > 0))`; `CHECK ((max_registered_devices > 0))`; `CHECK ((max_session_seconds > 0))`; `CHECK ((on_limit = ANY (ARRAY['block', 'slow', 'page'])))`; `CHECK ((price_minor >= 0))`; `CHECK (((reset_day >= 1) AND (reset_day <= 31)))`; `CHECK (((reset_hour >= 0) AND (reset_hour <= 23)))`; `CHECK (((reset_weekday >= 1) AND (reset_weekday <= 7)))`; `CHECK ((slow_down_kbps > 0))`; `CHECK ((slow_up_kbps > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((time_period = ANY (ARRAY['day', 'month', 'total'])))`; `CHECK ((up_kbps > 0))`; `CHECK ((valid_for_seconds > 0))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`
 
 #### `app.plan_hours`
 
@@ -1502,7 +1509,7 @@ Holidays, exam days and Ramadan hours. They replace the allowed hours of plans t
 
 Indexes: `calendar_exceptions_tenant_idx btree (tenant_id, first_day)`; `calendar_exceptions_site_idx btree (site_id)`; `calendar_exceptions_plan_idx btree (plan_id)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['closed', 'other_hours'])))`; `CHECK ((first_day <= last_day))`; `CHECK (((kind = 'other_hours') = ((start_time IS NOT NULL) AND (end_time IS NOT NULL))))`; `CHECK (((kind = 'other_hours') OR ((start_time IS NULL) AND (end_time IS NULL))))`
+Checks: `CHECK ((first_day <= last_day))`; `CHECK (((kind = 'other_hours') = ((start_time IS NOT NULL) AND (end_time IS NOT NULL))))`; `CHECK (((kind = 'other_hours') OR ((start_time IS NULL) AND (end_time IS NULL))))`; `CHECK ((kind = ANY (ARRAY['closed', 'other_hours'])))`
 
 #### `app.pauses`
 
@@ -1557,6 +1564,18 @@ Brand definition files (brands/<key>/brand.yaml) loaded at start-up. The files a
 
 Checks: `CHECK ((source = ANY (ARRAY['builtin', 'custom'])))`
 
+#### `app.brand_profiles`
+
+How the answers for a router are written. Usually one per brand; a model that wants other answers has its own (key brand/model).
+
+| Column | Type | Null | Default | Key |
+|---|---|:-:|---|---|
+| `key` | text |  |  | PK |
+| `brand_key` | text |  |  | FK → brands(key), on delete cascade |
+| `vpn_looks_like_login` | boolean |  | `false` |  |
+
+Indexes: `brand_profiles_brand_idx btree (brand_key)`
+
 #### `app.devices`
 
 Network devices: routers, access points and switches (RADIUS clients). The address is unique in the whole installation because it is how FreeRADIUS recognizes a UDP device. when_server_down = what the admin says the router does when this server is off (NULL = not said yet).
@@ -1567,6 +1586,7 @@ Network devices: routers, access points and switches (RADIUS clients). The addre
 | `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
 | `site_id` | uuid |  |  | FK → sites(id) |
 | `brand_key` | text |  |  | FK → brands(key) |
+| `profile` | text |  |  | FK → brand_profiles(key) |
 | `kind` | text |  | `'router'` |  |
 | `model` | text | yes |  |  |
 | `name` | text |  |  |  |
@@ -1592,7 +1612,7 @@ Network devices: routers, access points and switches (RADIUS clients). The addre
 
 Indexes: `UNIQUE devices_address_idx btree (address) WHERE ((connection = 'udp') AND (deleted_at IS NULL))`; `UNIQUE devices_name_idx btree (tenant_id, lower(name)) WHERE (deleted_at IS NULL)`; `devices_site_idx btree (site_id)`; `devices_brand_idx btree (brand_key)`; `devices_admin_idx btree (allow_older_confirmed_by)`; `UNIQUE devices_radsec_idx btree (radsec_certificate_id) WHERE (radsec_certificate_id IS NOT NULL)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['router', 'access_point', 'controller', 'switch'])))`; `CHECK ((connection = ANY (ARRAY['udp', 'radsec'])))`; `CHECK (((interim_seconds >= 60) AND (interim_seconds <= 3600)))`; `CHECK ((when_server_down = ANY (ARRAY['refuse', 'known_devices', 'everyone'])))`; `CHECK ((((connection = 'udp') AND (address IS NOT NULL) AND (secret_enc IS NOT NULL)) OR ((connection = 'radsec') AND (radsec_certificate_id IS NOT NULL))))`
+Checks: `CHECK ((((connection = 'udp') AND (address IS NOT NULL) AND (secret_enc IS NOT NULL)) OR ((connection = 'radsec') AND (radsec_certificate_id IS NOT NULL))))`; `CHECK ((connection = ANY (ARRAY['udp', 'radsec'])))`; `CHECK (((interim_seconds >= 60) AND (interim_seconds <= 3600)))`; `CHECK ((kind = ANY (ARRAY['router', 'access_point', 'controller', 'switch'])))`; `CHECK ((when_server_down = ANY (ARRAY['refuse', 'known_devices', 'everyone'])))`
 
 #### `app.unknown_devices`
 
@@ -1613,7 +1633,7 @@ Compiled from plan + brand definition whenever either changes, in the same trans
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
 | `plan_id` | uuid |  |  | PK; FK → plans(id), on delete cascade |
-| `brand_key` | text |  |  | PK; FK → brands(key), on delete cascade |
+| `profile` | text |  |  | PK; FK → brand_profiles(key), on delete cascade |
 | `mode` | text |  |  | PK |
 | `packet` | text |  |  | PK |
 | `position` | smallint |  |  | PK |
@@ -1621,7 +1641,7 @@ Compiled from plan + brand definition whenever either changes, in the same trans
 | `op` | text |  | `':='` |  |
 | `value` | text |  |  |  |
 
-Indexes: `plan_reply_items_brand_idx btree (brand_key)`
+Indexes: `plan_reply_items_profile_idx btree (profile)`
 
 Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow', 'page'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
 
@@ -1712,10 +1732,10 @@ erDiagram
     uuid directory_id FK
     uuid plan_id FK
   }
-  tenants ||--o{ users : "tenant_id"
-  sites |o--o{ users : "site_id"
   directories |o--o{ users : "directory_id"
   plans |o--o{ users : "plan_id"
+  sites |o--o{ users : "site_id"
+  tenants ||--o{ users : "tenant_id"
   user_credentials {
     uuid user_id PK,FK
   }
@@ -1724,34 +1744,34 @@ erDiagram
     uuid user_id PK,FK
     uuid network_id FK
   }
-  users ||--o| user_overrides : "user_id"
   networks |o--o{ user_overrides : "network_id"
+  users ||--o| user_overrides : "user_id"
   user_reply_items {
     uuid user_id PK,FK
-    text brand_key PK,FK
+    text profile PK,FK
     text mode PK
     text packet PK
     smallint position PK
   }
+  brand_profiles ||--o{ user_reply_items : "profile"
   users ||--o{ user_reply_items : "user_id"
-  brands ||--o{ user_reply_items : "brand_key"
   allowance_adjustments {
     uuid id PK
     uuid user_id FK
     uuid client_device_id FK
     uuid created_by FK
   }
-  users |o--o{ allowance_adjustments : "user_id"
-  admins |o--o{ allowance_adjustments : "created_by"
   client_devices |o--o{ allowance_adjustments : "client_device_id"
+  admins |o--o{ allowance_adjustments : "created_by"
+  users |o--o{ allowance_adjustments : "user_id"
   device_groups {
     uuid id PK
     uuid tenant_id FK
     uuid plan_id FK
     uuid network_id FK
   }
-  plans |o--o{ device_groups : "plan_id"
   networks |o--o{ device_groups : "network_id"
+  plans |o--o{ device_groups : "plan_id"
   client_devices {
     uuid id PK
     uuid tenant_id FK
@@ -1761,17 +1781,17 @@ erDiagram
     uuid site_id FK
     uuid network_id FK
   }
-  users |o--o{ client_devices : "user_id"
   device_groups |o--o{ client_devices : "device_group_id"
+  networks |o--o{ client_devices : "network_id"
   plans |o--o{ client_devices : "plan_id"
   sites |o--o{ client_devices : "site_id"
-  networks |o--o{ client_devices : "network_id"
+  users |o--o{ client_devices : "user_id"
   departures {
     uuid user_id PK,FK
     uuid created_by FK
   }
-  users ||--o| departures : "user_id"
   admins |o--o{ departures : "created_by"
+  users ||--o| departures : "user_id"
   user_second_factors {
     uuid user_id PK,FK
   }
@@ -1790,17 +1810,17 @@ erDiagram
     uuid plan_id FK
     uuid directory_group_id FK
   }
-  wifi_networks ||--o{ wifi_network_access : "wifi_network_id"
-  plans |o--o{ wifi_network_access : "plan_id"
   directory_groups |o--o{ wifi_network_access : "directory_group_id"
+  plans |o--o{ wifi_network_access : "plan_id"
+  wifi_networks ||--o{ wifi_network_access : "wifi_network_id"
   blocks {
     uuid id PK
     uuid tenant_id FK
     uuid user_id FK
     uuid created_by FK
   }
-  users |o--o{ blocks : "user_id"
   admins |o--o{ blocks : "created_by"
+  users |o--o{ blocks : "user_id"
   login_throttle {
     uuid tenant_id PK,FK
     text subject PK
@@ -1817,9 +1837,9 @@ erDiagram
     uuid admin_id FK
     uuid guest_request_id FK
   }
-  users |o--o{ one_time_tokens : "user_id"
   admins |o--o{ one_time_tokens : "admin_id"
   guest_requests |o--o{ one_time_tokens : "guest_request_id"
+  users |o--o{ one_time_tokens : "user_id"
 ```
 
 #### `app.directories`
@@ -1931,7 +1951,7 @@ Unique: `(directory_id, external_id)`
 
 Indexes: `UNIQUE users_username_idx btree (tenant_id, username) WHERE (deleted_at IS NULL)`; `users_plan_idx btree (plan_id)`; `users_site_idx btree (site_id)`; `users_expiry_idx btree (expires_at) WHERE (deleted_at IS NULL)`; `users_search_idx gin (((((((username) \|\| ' ') \|\| COALESCE(full_name, '')) \|\| ' ') \|\| COALESCE((email), ''))) gin_trgm_ops)`; `UNIQUE users_reference_idx btree (tenant_id, reference_number) WHERE (deleted_at IS NULL)`; `UNIQUE users_ipv4_idx btree (tenant_id, fixed_ipv4) WHERE (deleted_at IS NULL)`; `UNIQUE users_ipv6_idx btree (tenant_id, fixed_ipv6_prefix) WHERE (deleted_at IS NULL)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['person', 'guest', 'voucher'])))`; `CHECK ((family(fixed_ipv4) = 4))`; `CHECK ((family((fixed_ipv6_prefix)::inet) = 6))`; `CHECK ((directory_state = ANY (ARRAY['ok', 'disabled', 'locked', 'expired', 'password_expired', 'missing'])))`; `CHECK ((plan_source = ANY (ARRAY['manual', 'directory', 'default'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused', 'disabled'])))`
+Checks: `CHECK ((directory_state = ANY (ARRAY['ok', 'disabled', 'locked', 'expired', 'password_expired', 'missing'])))`; `CHECK ((family(fixed_ipv4) = 4))`; `CHECK ((family((fixed_ipv6_prefix)::inet) = 6))`; `CHECK ((kind = ANY (ARRAY['person', 'guest', 'voucher'])))`; `CHECK ((plan_source = ANY (ARRAY['manual', 'directory', 'default'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused', 'disabled'])))`
 
 #### `app.user_credentials`
 
@@ -1964,7 +1984,7 @@ Personal limits that replace the plan's limits. NULL means use the plan; names i
 
 Indexes: `user_overrides_network_idx btree (network_id)`
 
-Checks: `CHECK ((down_kbps > 0))`; `CHECK ((up_kbps > 0))`; `CHECK ((data_limit_bytes > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((max_devices > 0))`
+Checks: `CHECK ((data_limit_bytes > 0))`; `CHECK ((down_kbps > 0))`; `CHECK ((max_devices > 0))`; `CHECK ((time_limit_seconds > 0))`; `CHECK ((up_kbps > 0))`
 
 #### `app.user_reply_items`
 
@@ -1973,7 +1993,7 @@ Same as plan_reply_items, only for users with personal limits.
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
 | `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
-| `brand_key` | text |  |  | PK; FK → brands(key), on delete cascade |
+| `profile` | text |  |  | PK; FK → brand_profiles(key), on delete cascade |
 | `mode` | text |  |  | PK |
 | `packet` | text |  |  | PK |
 | `position` | smallint |  |  | PK |
@@ -1981,7 +2001,7 @@ Same as plan_reply_items, only for users with personal limits.
 | `op` | text |  | `':='` |  |
 | `value` | text |  |  |  |
 
-Indexes: `user_reply_items_brand_idx btree (brand_key)`
+Indexes: `user_reply_items_profile_idx btree (profile)`
 
 Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow', 'page'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
 
@@ -2002,7 +2022,7 @@ Add 1 GB more and Reset this month's usage. Usage history itself is never change
 
 Indexes: `allowance_adjustments_user_idx btree (user_id, period_start)`; `allowance_adjustments_admin_idx btree (created_by)`; `allowance_adjustments_device_idx btree (client_device_id)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_usage'])))`; `CHECK ((num_nonnulls(user_id, client_device_id) = 1))`; `CHECK (((kind = 'reset_usage') = (amount IS NULL)))`
+Checks: `CHECK ((num_nonnulls(user_id, client_device_id) = 1))`; `CHECK (((kind = 'reset_usage') = (amount IS NULL)))`; `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_usage'])))`
 
 #### `app.device_groups`
 
@@ -2061,7 +2081,7 @@ Unique: `(user_id, mac)`
 
 Indexes: `UNIQUE client_devices_login_idx btree (tenant_id, mac) WHERE may_skip_login`; `client_devices_mac_idx btree (tenant_id, mac)`; `client_devices_group_idx btree (device_group_id)`; `client_devices_plan_idx btree (plan_id)`; `client_devices_network_idx btree (network_id)`; `UNIQUE client_devices_ipv4_idx btree (tenant_id, fixed_ipv4)`; `UNIQUE client_devices_ipv6_idx btree (tenant_id, fixed_ipv6_prefix)`; `client_devices_site_idx btree (site_id)`
 
-Checks: `CHECK ((source = ANY (ARRAY['admin', 'import', 'self_registered', 'seen'])))`; `CHECK ((family(fixed_ipv4) = 4))`; `CHECK ((family((fixed_ipv6_prefix)::inet) = 6))`; `CHECK ((status = ANY (ARRAY['active', 'paused'])))`; `CHECK ((paused_reason = ANY (ARRAY['admin', 'not_seen', 'owner_left'])))`; `CHECK (((user_id IS NOT NULL) OR may_skip_login))`; `CHECK (((paused_reason IS NULL) OR (status = 'paused')))`; `CHECK ((may_skip_login OR ((device_group_id IS NULL) AND (plan_id IS NULL) AND (network_id IS NULL) AND (wifi_password_enc IS NULL))))`
+Checks: `CHECK (((user_id IS NOT NULL) OR may_skip_login))`; `CHECK (((paused_reason IS NULL) OR (status = 'paused')))`; `CHECK ((may_skip_login OR ((device_group_id IS NULL) AND (plan_id IS NULL) AND (network_id IS NULL) AND (wifi_password_enc IS NULL))))`; `CHECK ((family(fixed_ipv4) = 4))`; `CHECK ((family((fixed_ipv6_prefix)::inet) = 6))`; `CHECK ((paused_reason = ANY (ARRAY['admin', 'not_seen', 'owner_left'])))`; `CHECK ((source = ANY (ARRAY['admin', 'import', 'self_registered', 'seen'])))`; `CHECK ((status = ANY (ARRAY['active', 'paused'])))`
 
 #### `app.departures`
 
@@ -2112,7 +2132,7 @@ Unique: `NULLS NOT DISTINCT (tenant_id, site_id, ssid)`
 
 Indexes: `wifi_networks_site_idx btree (site_id)`; `wifi_networks_group_idx btree (unknown_devices_group_id)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['secure', 'personal_password', 'shared_password', 'guest', 'cable'])))`; `CHECK (((unknown_devices_group_id IS NULL) OR (kind = ANY (ARRAY['personal_password', 'shared_password', 'cable']))))`; `CHECK (((kind = 'cable') = (ssid IS NULL)))`
+Checks: `CHECK (((unknown_devices_group_id IS NULL) OR (kind = ANY (ARRAY['personal_password', 'shared_password', 'cable']))))`; `CHECK (((kind = 'cable') = (ssid IS NULL)))`; `CHECK ((kind = ANY (ARRAY['secure', 'personal_password', 'shared_password', 'guest', 'cable'])))`
 
 #### `app.wifi_network_access`
 
@@ -2215,15 +2235,15 @@ erDiagram
     uuid site_id FK
     uuid created_by FK
   }
+  admins |o--o{ voucher_batches : "created_by"
   plans ||--o{ voucher_batches : "plan_id"
   sites |o--o{ voucher_batches : "site_id"
-  admins |o--o{ voucher_batches : "created_by"
   vouchers {
     uuid user_id PK,FK
     uuid batch_id FK
   }
-  users ||--o| vouchers : "user_id"
   voucher_batches ||--o{ vouchers : "batch_id"
+  users ||--o| vouchers : "user_id"
   sales {
     uuid id PK
     uuid tenant_id FK
@@ -2234,10 +2254,10 @@ erDiagram
     uuid sold_by FK
   }
   plans |o--o{ sales : "plan_id"
-  users |o--o{ sales : "user_id"
-  sites |o--o{ sales : "site_id"
   sales |o--o{ sales : "refunds_sale_id"
+  sites |o--o{ sales : "site_id"
   admins |o--o{ sales : "sold_by"
+  users |o--o{ sales : "user_id"
   guest_pages {
     uuid id PK
     uuid tenant_id FK
@@ -2246,10 +2266,10 @@ erDiagram
     uuid background_file_id FK
     uuid signup_plan_id FK
   }
-  sites |o--o{ guest_pages : "site_id"
-  files |o--o{ guest_pages : "logo_file_id"
   files |o--o{ guest_pages : "background_file_id"
+  files |o--o{ guest_pages : "logo_file_id"
   plans |o--o{ guest_pages : "signup_plan_id"
+  sites |o--o{ guest_pages : "site_id"
   guest_page_texts {
     uuid id PK
     uuid guest_page_id FK
@@ -2308,7 +2328,7 @@ One Create vouchers action.
 
 Indexes: `voucher_batches_tenant_idx btree (tenant_id, created_at DESC)`; `voucher_batches_plan_idx btree (plan_id)`; `voucher_batches_site_idx btree (site_id)`; `voucher_batches_admin_idx btree (created_by)`
 
-Checks: `CHECK (((quantity >= 1) AND (quantity <= 5000)))`; `CHECK (((code_length >= 6) AND (code_length <= 16)))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`; `CHECK (((people_per_code >= 1) AND (people_per_code <= 10000)))`
+Checks: `CHECK (((code_length >= 6) AND (code_length <= 16)))`; `CHECK (((people_per_code >= 1) AND (people_per_code <= 10000)))`; `CHECK (((quantity >= 1) AND (quantity <= 5000)))`; `CHECK ((valid_from = ANY (ARRAY['first_login', 'creation'])))`
 
 #### `app.vouchers`
 
@@ -2424,11 +2444,11 @@ Hotel guests who sign in with room number and last name. One guest account per s
 | `external_id` | text | yes |  |  |
 | `created_at` | timestamptz |  | `now()` |  |
 
-Unique: `(user_id)`; `(tenant_id, site_id, external_id)`
+Unique: `(tenant_id, site_id, external_id)`; `(user_id)`
 
 Indexes: `guest_stays_room_idx btree (site_id, lower(room), leaves_at)`
 
-Checks: `CHECK ((source = ANY (ARRAY['admin', 'import', 'api'])))`; `CHECK ((leaves_at > arrives_at))`
+Checks: `CHECK ((leaves_at > arrives_at))`; `CHECK ((source = ANY (ARRAY['admin', 'import', 'api'])))`
 
 #### `app.guest_requests`
 
@@ -2486,8 +2506,8 @@ erDiagram
     uuid client_device_id FK
   }
   certificate_authorities |o--o{ certificates : "ca_id"
-  users |o--o{ certificates : "user_id"
   client_devices |o--o{ certificates : "client_device_id"
+  users |o--o{ certificates : "user_id"
 ```
 
 #### `app.certificate_authorities`
@@ -2512,7 +2532,7 @@ The built-in certificate authority, and outside ones we trust for logins (AD Cer
 
 Indexes: `certificate_authorities_tenant_idx btree (tenant_id)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['builtin', 'external'])))`; `CHECK (((kind = 'external') OR (private_key_enc IS NOT NULL)))`
+Checks: `CHECK (((kind = 'external') OR (private_key_enc IS NOT NULL)))`; `CHECK ((kind = ANY (ARRAY['builtin', 'external'])))`
 
 #### `app.certificates`
 
@@ -2540,7 +2560,7 @@ All certificates. The Wi-Fi certificate and the web page certificate are always 
 | `revoke_reason` | text | yes |  |  |
 | `created_at` | timestamptz |  | `now()` |  |
 
-Unique: `(fingerprint_sha256)`; `(ca_id, serial)`
+Unique: `(ca_id, serial)`; `(fingerprint_sha256)`
 
 Indexes: `certificates_tenant_idx btree (tenant_id, purpose)`; `certificates_user_idx btree (user_id)`; `certificates_device_idx btree (client_device_id)`; `certificates_expiry_idx btree (not_after) WHERE (is_active AND (revoked_at IS NULL))`
 
@@ -2918,16 +2938,16 @@ erDiagram
     uuid source_file_id FK
     uuid created_by FK
   }
-  files |o--o{ bulk_operations : "source_file_id"
   admins |o--o{ bulk_operations : "created_by"
+  files |o--o{ bulk_operations : "source_file_id"
   privacy_requests {
     uuid id PK
     uuid tenant_id FK
     uuid user_id FK
     uuid requested_by FK
   }
-  users |o--o{ privacy_requests : "user_id"
   admins |o--o{ privacy_requests : "requested_by"
+  users |o--o{ privacy_requests : "user_id"
 ```
 
 #### `app.message_providers`
@@ -3176,7 +3196,8 @@ A teacher sees one page: their classes, who is online in them, and the pause but
 | GET `/setup` | → `{needed, step, steps[]}` | none until finished |
 | POST `/setup/claim` | `{setup_code, name, email, password, language}` → session | setup code |
 | PUT `/setup/steps/{step}` | step draft → saved | `settings.manage` |
-| POST `/setup/apply` | → `202` operation | `settings.manage` |
+| POST `/setup/finish` | → result of the self-test, `{tests[], ready}` | `settings.manage` |
+| POST `/setup/restart` | opens the wizard again; changes nothing else | `settings.manage` |
 | GET, PUT `/checklist` | → items; `{item, status}` | `dashboard.view` |
 | POST `/auth/login` | `{email, password}` → session or `{second_factor_needed}` | none |
 | POST `/auth/second-factor` | `{code}` or `{recovery_code}` | half session |
@@ -3202,26 +3223,24 @@ A teacher sees one page: their classes, who is online in them, and the pause but
 |---|---|---|
 | GET, POST `/users` | `{username, full_name, email, phone, plan_id, password?, expires_at, overrides}` | `users.view` / `users.manage` |
 | GET, PATCH, DELETE `/users/{id}` | | `users.view` / `users.manage` |
-| POST `/users/{id}/pause`, `/enable`, `/disable`, `/restore` | `{until?}` | `users.manage` |
-| POST `/users/{id}/reset-password` | `{mode: generate or link}` → shown once | `users.support` |
+| POST `/users/{id}/reset-password` | `{kind: normal or vpn, password?}` → shown once | `users.support` |
 | POST `/users/{id}/add-allowance`, `/reset-usage`, `/extend`, `/unlock`, `/disconnect` | `{bytes}` / — / `{days}` / — / — | `users.support` |
-| PUT, DELETE `/users/{id}/overrides` | limits | `users.manage` |
+| PUT `/users/{id}/overrides` | limits; empty means "as in the plan" | `users.manage` |
 | GET `/users/{id}/usage`, `/sessions`, `/logins`, `/devices` | | `users.view` |
-| POST `/users/{id}/vpn-password` | → shown once | `users.support` |
 | POST `/users/{id}/send-details` | `{channel, language}` or PDF to print | `users.support` |
-| POST `/users/bulk` | `{ids or filter, action, value, confirm}` → operation, undo | `users.manage` |
+| POST `/users/bulk` | `{ids or filter, action: pause, disable, enable, delete, restore, move, extend or set_end, plan_id?, days?, confirm}` → operation, undo; also for one person | `users.manage` |
 | GET `/users/import/template`; POST `/users/import`; POST `/users/import/{id}/apply` | file → preview with errors → operation | `users.manage` |
 | POST `/users/{id}/leaving/preview`; PUT, DELETE `/users/{id}/leaving` | `{leaves_at, keep_device_ids[]}` → what will happen / planned / cancelled | `users.manage` |
 | DELETE `/users/{id}/second-step` | removes the VPN code | `users.support` |
 | POST `/users/year-change`; POST `/users/year-change/{id}/apply` | file with student numbers → preview (move, extend, disable) → operation, undo | `users.manage` |
 | GET, POST, DELETE `/blocks[/{id}]` | `{user_id or mac, until, reason}` | `users.support` |
-| POST `/undo/{token}` | | same as the original action |
+| POST `/undo/{operation}` | once, within 24 hours | same as the original action |
 
 **Plans, vouchers and sales**
 
 | Method and path | Payload → result | P |
 |---|---|---|
-| GET, POST `/plans`; GET, PATCH, DELETE `/plans/{id}` | all fields of `plans` including `network_id`, `personal_devices_network_id`, `on_limit`, `vpn_second_step`, `max_registered_devices`, `hours[]`; list includes the number of users | `plans.view` / `plans.manage` |
+| GET, POST `/plans`; GET, PATCH `/plans/{id}`; POST `/plans/{id}/remove` `{move_to}`; POST `/plans/{id}/default` | all fields of `plans` including `network_id`, `personal_devices_network_id`, `on_limit`, `vpn_second_step`, `max_registered_devices`, `hours[]`; list includes the number of users | `plans.view` / `plans.manage` |
 | GET, POST, PATCH, DELETE `/calendar[/{id}]` | `{name, first_day, last_day, kind, hours?, site_id?, plan_id?}` | `plans.view` / `plans.manage` |
 | GET `/classes`; POST `/classes/pause`, `/classes/resume` | own plans and groups with people online / `{plan_id or device_group_id, minutes}` | `classes.pause` |
 | POST `/plans/{id}/duplicate`; PUT `/plans/order`; GET `/plans/templates` | `{name}` / `{ids[]}` | `plans.manage` |
@@ -3238,9 +3257,9 @@ A teacher sees one page: their classes, who is online in them, and the pause but
 |---|---|---|
 | GET `/brands`, `/brands/{key}` | names, logos, features, notes | `devices.view` |
 | GET, POST `/devices`; GET, PATCH, DELETE `/devices/{id}` | `{name, brand_key, model, site_id, address, connection}` → password shown once | `devices.view` / `devices.manage` |
-| POST `/devices/{id}/new-password`; GET `/devices/{id}/password` | | `devices.manage`, password again |
-| GET `/devices/{id}/guide` | `?language` → steps with values filled in | `devices.manage` |
-| POST `/devices/{id}/check` | → live steps | `tools.use` |
+| POST `/devices/{id}/new-password` | shown in the guide | `devices.manage`, password again |
+| GET `/devices/{id}/guide` | `?language` → steps with values filled in, including the password; recorded in the audit log | `devices.manage` |
+| GET `/devices/{id}/check` | `?since` → what arrived since then; the page asks every 2 seconds | `tools.use` |
 | POST `/devices/{id}/allow-older` | `{allow, confirm}` | `devices.manage` |
 | GET `/unknown-devices`; POST `/unknown-devices/{ip}/dismiss` | | `devices.view` / `devices.manage` |
 | GET, POST, PATCH, DELETE `/sites[/{id}]` | `{name, address, time_zone}` | `dashboard.view` / `sites.manage` |
@@ -3296,6 +3315,7 @@ A teacher sees one page: their classes, who is online in them, and the pause but
 
 | Method and path | Payload → result | P |
 |---|---|---|
+| GET, PUT `/settings/connections`, `/settings/server`, `/settings/vouchers`; PUT, DELETE `/settings/organization/logo` | how people connect; address for the routers; text on voucher cards; picture | `settings.manage` |
 | GET, PATCH `/settings/{group}` | organization, language, security, retention, account safety, notifications … | `settings.manage` |
 | GET, PUT `/settings/providers/{channel}`; POST `…/test` | SMTP, SMS, WhatsApp, Telegram | `settings.manage` |
 | GET, PUT `/message-templates` | `{event, channel, language, subject, body}` | `messages.manage` |

@@ -73,6 +73,8 @@ def clean(server: Path) -> Iterator[None]:
         )
         db.execute("DELETE FROM app.files")
         db.execute("DELETE FROM app.tenants WHERE slug <> 'main'")
+        db.execute("DELETE FROM app.sites WHERE id <> (SELECT min(id::text)::uuid FROM app.sites)")
+        db.execute("UPDATE app.sites SET name = 'Main site'")
         db.execute("UPDATE app.tenants SET name = 'My organization', time_zone = 'UTC', digits = 'western'")
     for limiter in vars(ratelimit).values():
         if isinstance(limiter, ratelimit.Limiter):
