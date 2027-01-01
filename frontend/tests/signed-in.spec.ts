@@ -82,6 +82,8 @@ test("a new admin: link, password, two-factor, recovery code", async ({
   language,
   good,
 }, info) => {
+  // Two people and many pages. GitHub's slower machines need over 30 seconds for all of it with Firefox.
+  test.setTimeout(120_000);
   const email = `new-${info.project.name}@example.com`;
   await page.goto("/settings/admins");
   await page.getByRole("button", { name: t.admins.add }).click();

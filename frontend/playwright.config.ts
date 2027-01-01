@@ -15,6 +15,7 @@ export default defineConfig({
     baseURL: process.env.ER_URL ?? "https://127.0.0.1",
     ignoreHTTPSErrors: true, // the certificate is self-made; the installer tests check its fingerprint
     screenshot: "only-on-failure",
+    actionTimeout: 15_000, // one click or one field; so a longer test still notices at once if something hangs
     launchOptions: process.env.ER_CHROMIUM ? { executablePath: process.env.ER_CHROMIUM } : {},
   },
   projects: [
