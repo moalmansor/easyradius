@@ -174,9 +174,16 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
           semgrep scan --metrics=off --error --config p/python --config p/typescript --config p/react --config p/security-audit
           --config p/github-actions --exclude tests /src
+      # Pillow 13.0.0, the newest version on 1 January 2027, can be crashed through ImageMath with a strange TIFF picture.
+      # We never use ImageMath (tested in test_people.py) and refuse TIFF. Counts only for 13.0.0, so it ends with the next one.
       - name: Known security holes in the packages
         run: |
-          (cd backend && uv export -q --frozen --no-emit-project -o /tmp/all.txt && uv run --locked pip-audit --require-hashes --disable-pip -r /tmp/all.txt)
+          cd backend
+          uv export -q --frozen --no-emit-project -o /tmp/all.txt
+          known=()
+          if grep -q '^pillow==13\.0\.0 ' /tmp/all.txt; then known=(--ignore-vuln CVE-2026-137940); fi
+          uv run --locked pip-audit --require-hashes --disable-pip "${known[@]}" -r /tmp/all.txt
+          cd ..
           (cd frontend && npm audit --audit-level=low)
       - name: Licenses
         run: mkdir -p out/bundle && tar -C out/bundle -xzf files/easyradius-*.tar.gz && python3 tools/check-licenses.py

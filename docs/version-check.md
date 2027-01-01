@@ -79,6 +79,7 @@ Repeated for Phase 2 on 1 January 2027:
 
 - **FreeRADIUS 3.2.11, PostgreSQL 18.7 and Caddy 2.11.9** are still the newest releases of the lines that we use, and the FreeRADIUS security page names nothing newer. PostgreSQL 19 and Ubuntu 26.04 as the base of the Docker images are offered by Dependabot and are decided separately.
 - **New Python packages:** `fpdf2` (voucher cards), `uharfbuzz` (joins Arabic letters), `segno` (QR codes), `openpyxl` and `defusedxml` (Excel files), `pillow` (organization logo), `pyyaml` (brand files). Every run of the checks looks for known problems (`pip-audit`, `npm audit`, Grype) and for licenses that don't fit.
+- **Pillow 13.0.0** has a known problem without a fixed version yet (CVE-2026-137940): a strange TIFF picture can crash its part `ImageMath`. Neither we nor our libraries use that part, and logos can only be PNG, JPEG or WebP. A test watches this, and the exception in the checks counts only for 13.0.0.
 - **Removing a router while FreeRADIUS runs works** within 5 seconds, like adding and changing it.
 - **Protected requests** (`Message-Authenticator`) need newer software on some routers: pfSense Plus 26.03, OPNsense 25.1.5, RouterOS 7.15. The guides say so.
 

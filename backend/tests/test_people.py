@@ -2,6 +2,7 @@
 
 import io
 import re
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -323,6 +324,17 @@ def test_cards(boss, plans, language, layout):
     assert answer.status_code == 200 and answer.content.startswith(b"%PDF-")
     assert answer.content.count(b"/Type /Page\n") == (2 if layout == "a4" else 13)
     boss("PUT", "/settings/vouchers", 422, login_page="javascript:alert(1)")
+
+
+def test_the_weak_part_of_pillow_is_never_used():
+    """CVE-2026-137940 sits in ImageMath. ci.yml leaves it out of the scan for this reason."""
+    import PIL
+
+    site = Path(PIL.__file__).parent.parent
+    ours = Path(__file__).parent.parent
+    files = [*site.rglob("*.py"), *(ours / "easyradius").rglob("*.py"), *(ours / "agent").rglob("*.py")]
+    using = [str(f) for f in files if "ImageMath" in f.read_text(encoding="utf-8", errors="replace")]
+    assert using == [str(site / "PIL/ImageMath.py")]
 
 
 def test_logo_is_drawn_again(boss):
