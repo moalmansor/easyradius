@@ -67,3 +67,16 @@ def test_glossary_is_complete_and_documented(group):
         name = entry.get("word") or entry["en"]
         assert name in document, name
         assert re.search(r"[\u0600-\u06ff]", entry["ar"]), name
+
+
+def test_every_recorded_action_has_words():
+    """The page “Who changed what” must never show an internal name."""
+    words = json.loads((ROOT / "frontend/src/locales/en/ui.json").read_text())["audit"]["action"]
+    code = "\n".join(p.read_text() for p in (ROOT / "backend/easyradius").rglob("*.py"))
+    known = {f"{group}.{name}" for group, names in words.items() for name in names}
+    groups = "|".join(words)
+    used = set(re.findall(rf'(?<!in )(?<!\[)"((?:{groups})\.[a-z_]+)"(?= if | else |,|\n|\)|")', code))
+    used |= {f"user.{a}" for a in ("pause", "disable", "enable", "delete", "restore", "move", "extend", "set_end")}
+    permissions = set(re.findall(r'"([a-z]+\.[a-z]+)"', (ROOT / "backend/easyradius/core/permissions.py").read_text()))
+    assert len(used) > 40
+    assert used - known - permissions - {"backup.tar"} == set()  # a file

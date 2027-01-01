@@ -1,11 +1,16 @@
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMe } from "../app/me";
-import { PageHeader } from "../components/basics";
+import { Button, ErrorBox, PageHeader } from "../components/basics";
+import { useChange } from "../components/overlays";
 import { useTitle } from "../components/shell";
+import { api } from "../lib/api";
 
 const PAGES = [
+  ["connections", "settings.manage"],
   ["organization", "settings.manage"],
+  ["server", "settings.manage"],
+  ["vouchers", "settings.manage"],
   ["admins", "admins.manage"],
   ["security", "settings.manage"],
   ["web-certificate", "certificates.manage"],
@@ -16,6 +21,12 @@ const PAGES = [
 export function SettingsPage() {
   const { t } = useTranslation();
   const { permissions } = useMe();
+  const navigate = useNavigate();
+  const again = useChange({
+    run: () => api("POST", "/setup/restart"),
+    refresh: ["wizard"],
+    after: () => navigate("/setup/organization"),
+  });
   useTitle(t("menu.settings"));
   return (
     <>
@@ -33,6 +44,17 @@ export function SettingsPage() {
           </li>
         ))}
       </ul>
+      {permissions.includes("settings.manage") && (
+        <p className="mt-6">
+          <Button busy={again.isPending} onClick={() => again.mutate(undefined)}>
+            {t("wizard.again")}
+          </Button>
+          <span className="mt-1 block text-sm text-muted">{t("wizard.againText")}</span>
+        </p>
+      )}
+      <div className="mt-4 empty:hidden">
+        <ErrorBox error={again.error} />
+      </div>
     </>
   );
 }

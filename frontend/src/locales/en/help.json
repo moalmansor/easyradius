@@ -37,7 +37,72 @@
     "admin_language": "The language of the invitation and of the dashboard. They can change it later.",
     "audit_search": "The name of the admin who made the change, or of what was changed. Example: Mona",
     "audit_action": "Show only one kind of change, for example sign-ins.",
-    "audit_period": "How far back to look."
+    "audit_period": "How far back to look.",
+    "user_search": "Finds people by a part of their name, user name, email, phone or number.",
+    "user_filter_plan": "Shows only people on this plan.",
+    "user_filter_status": "Shows, for example, only people who are online or whose account ends soon. Deleted people can be brought back for 24 hours.",
+    "user_order": "What comes first in the list.",
+    "full_name": "The name that you see in lists. It can be written in any language.",
+    "user_name": "The short name that the person types to connect. Capital and small letters are the same.",
+    "user_password": "The password that the person types to connect. We store it so that nobody can read it.",
+    "password_kind": "The normal password works almost everywhere. Some old VPN devices need a special one that the system makes.",
+    "user_plan": "Decides the speed, the hours and how many devices.",
+    "user_ends": "The last day on which the person can connect. Good for students, guests and trial periods.",
+    "user_email": "To find the person, and later for messages.",
+    "user_phone": "To find the person, and later for messages.",
+    "reference_number": "The number from your school or company. With it you can move whole classes by file each year.",
+    "user_notes": "Only admins see this.",
+    "extend_by": "How much longer the account works. Example: 7 days.",
+    "no_speed_limit": "This person is as fast as your internet line, whatever the plan says.",
+    "no_device_limit": "This person can connect any number of devices, whatever the plan says.",
+    "download_speed": "How fast a person can load pages and videos. 10 Mbps is enough for a video in HD. Empty means no limit.",
+    "upload_speed": "How fast a person can send photos and files. Video calls need about 3 Mbps. Empty means no limit.",
+    "devices_at_once": "How many phones and laptops one person can connect at the same time. Empty means any number.",
+    "duration_amount": "A number, for example 12.",
+    "duration_unit": "Minutes, hours or days.",
+    "plan_template": "An example with good values. You can change everything afterwards.",
+    "plan_name": "The name that you see in lists, for example Staff or Students.",
+    "plan_description": "A note for you and other admins.",
+    "valid_for": "How long a new account works. Example: 30 days for a monthly plan.",
+    "valid_from": "“First sign-in” is fair for guests: the time runs only when they use it.",
+    "allowed_hours": "The days and hours when people on this plan can connect. At the end of the time the router closes the connection.",
+    "move_to_plan": "The people and codes of the deleted plan get this one instead.",
+    "import_file": "One line for each person. The first line holds the names of the columns, in English or Arabic.",
+    "import_update": "For people who exist already, we take the name, plan and other details from the file. Empty cells change nothing.",
+    "year_file": "We find each person by the student or employee number, so names may be written differently.",
+    "year_leave": "For people who left. They can't connect any more, but nothing is deleted. Look at the list first.",
+    "brand": "The maker of your router or access point. We then send the right settings and show the right steps. Choose “Other” if you are not sure.",
+    "device_model": "Some makers have several kinds that need different steps.",
+    "device_name": "So that you recognize it in lists.",
+    "device_address": "We only answer devices whose address is in the list. It should always stay the same.",
+    "device_site": "The branch or building where it stands.",
+    "device_place": "A note that helps to find the box.",
+    "device_kind": "Only for your own overview.",
+    "device_interim": "The router tells us regularly who is still connected. We write this value into the setup instructions.",
+    "site_name": "For example: Main building, or Branch north.",
+    "server_down": "Nobody can ask this server then, so the router is on its own. We only write down your answer; the setting is in the router.",
+    "voucher_search": "Type a part of the code.",
+    "voucher_status": "Unused codes can still be handed out.",
+    "voucher_batch": "Codes that were created at the same time.",
+    "voucher_quantity": "How many codes to create. Each one gets its own card.",
+    "voucher_plan": "Decides how fast these guests are.",
+    "voucher_valid_for": "How long a guest can use the internet with the code. Example: 1 day.",
+    "people_per_code": "How many people can use the same code. Each of them gets the full speed and time.",
+    "batch_name": "Helps to find these codes again, for example “Summer party”.",
+    "use_before": "Codes that nobody has used by then stop working.",
+    "wifi_name": "The name that guests see on their phone when they look for Wi-Fi.",
+    "login_page": "The page that opens when a guest joins the Wi-Fi. Copy its address from the browser up to the question mark.",
+    "test_username": "The same as the person types to connect.",
+    "test_password": "We use it only for this test and don't store it.",
+    "test_router": "Shows the answer that this router would get.",
+    "test_method": "The way in which the password travels. It depends on how people connect.",
+    "secure_wifi": "Each person has their own login instead of one password for all. If somebody leaves, you close only this account.",
+    "guest_page": "A page that opens by itself when a guest joins the Wi-Fi. Your router shows it, and we check the code.",
+    "vpn": "A protected way into your network from home or on the road.",
+    "cable": "Your switch asks who it is before a cable works.",
+    "server_address": "Your routers need this address. We write it into all setup instructions.",
+    "logo": "Appears on printed vouchers, and later on the page for guests.",
+    "require_phone_code": "After the password you also type a 6-digit code from an app on your phone."
   },
   "pages": {
     "home": {
@@ -75,6 +140,74 @@
     "account": {
       "title": "About your account",
       "text": "Turn on two-factor sign-in and keep the recovery codes in a safe place.\nIf you see a device you don't know in the list, sign it out and change your password."
+    },
+    "users": {
+      "title": "About users",
+      "text": "These are the people who can connect, not the admins of this page.\nTick several people to move, extend or pause them together.\nAfter a change you can press Undo for some seconds. Deleted people stay under the status “Deleted” for 24 hours."
+    },
+    "users_one": {
+      "title": "About this page",
+      "text": "Everything about one person: the plan, the password and the last sign-ins.\nCan't this person connect? Look at the sign-in history. Each refused try says why, and how to fix it.\nNo entry at all? Then the router didn't ask us. Check the router."
+    },
+    "import": {
+      "title": "About the import",
+      "text": "Download the template, fill it in and choose it here.\nFirst you see what would happen. Nothing is saved before you press Save.\nAfterwards you can take everything back for 24 hours."
+    },
+    "year_change": {
+      "title": "About the new school year",
+      "text": "Ask your school office for a list with student numbers and new classes.\nEach class has a plan with the same name here. We move everyone in one go.\nPeople who are not in the file are only disabled if you tick the box."
+    },
+    "plans": {
+      "title": "About plans",
+      "text": "Make one plan for each group, such as Staff, Students and Guests.\nA change works for everyone on the plan from their next sign-in on.\nOne person needs something else? Open the user and change only their limits."
+    },
+    "plans_one": {
+      "title": "About editing a plan",
+      "text": "Leave a field empty for “no limit”.\nThe yellow notes tell you when one of your routers can't do something.\nA copy is a good start for a similar plan."
+    },
+    "devices": {
+      "title": "About routers",
+      "text": "Each router must be in this list, and must know its own password. Only then do we answer.\nAn unknown device appears by itself as soon as it asks us.\nYou can mix brands. Each one gets its own settings."
+    },
+    "devices_one": {
+      "title": "About this router",
+      "text": "“Setup instructions” shows every step again, with the values to copy.\n“Check device” waits for the router and tells you what is wrong.\nYou replaced the router by another brand? Choose Edit and change the brand."
+    },
+    "device_new": {
+      "title": "About adding a router",
+      "text": "Choose the brand, give it a name, and type its address.\nThen open the router's own page in a second window and copy the values one by one.\nAt the end, connect with a phone. We tell you whether it worked."
+    },
+    "server_down": {
+      "title": "About this question",
+      "text": "This server can be off for a minute, for example during an update.\nThe router decides then about new people. Who is connected already normally stays connected.\nFor guests, the answer should always be: nobody new."
+    },
+    "guests": {
+      "title": "About guest vouchers",
+      "text": "Create codes, print them and cut them out.\nA guest joins the Wi-Fi, and types the code on the page that opens. Dashes and capital letters don't matter.\nThe time runs from the first use, unless you choose something else."
+    },
+    "tools": {
+      "title": "About help and tools",
+      "text": "Test a login first when somebody can't connect.\nIf the test works but the phone doesn't, the problem is between the phone and the router."
+    },
+    "test": {
+      "title": "About testing a login",
+      "text": "This asks the real login service, but changes nothing. A voucher doesn't start to run.\nYou see the reason if it fails, and what the person would get if it works."
+    },
+    "setup": {
+      "title": "About the setup",
+      "text": "Each step is saved by itself. You can close this page and continue on any device.\nYou can skip a step and do it later from the menu.\nNothing here is final."
+    },
+    "connections": {
+      "title": "About ways to connect",
+      "text": "Your choice decides how new passwords are stored, so that they work everywhere you need.\nIf you add a way later, some people may need a new password. We tell you how many."
+    },
+    "server": {
+      "title": "About the server address",
+      "text": "If this server gets another address, all routers lose it.\nReserve the address in your router. If it must change, enter the new one here and repeat the setup instructions for each router."
+    },
+    "vouchers": {
+      "title": "About voucher cards",
+      "text": "Your organization's name and logo are always on the cards. Change them under Organization.\nTry one card with a phone before you print many."
     }
   }
 }

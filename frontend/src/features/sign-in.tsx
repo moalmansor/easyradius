@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { chosenBeforeSignIn } from "../app/me";
-import { ErrorBox, Loading, Notice } from "../components/basics";
-import { PasswordField, TextField } from "../components/fields";
+import { Button, ErrorBox, Loading, Notice } from "../components/basics";
+import { CheckField, ChoiceField, PasswordField, TextField } from "../components/fields";
 import { Form } from "../components/form";
 import { PlainPage } from "../components/shell";
 import { ApiError, api, type SignInResult } from "../lib/api";
-import { i18n } from "../lib/i18n";
+import { i18n, LANGUAGES, type Language, setLanguage } from "../lib/i18n";
+import { Progress } from "./wizard";
 
 const LINK = "inline-flex min-h-11 items-center text-primary underline underline-offset-4";
 
@@ -21,10 +22,10 @@ function useEnter() {
   const queries = useQueryClient();
   const navigate = useNavigate();
   const { state } = useLocation();
-  return async () => {
+  return async (to?: string) => {
     queries.removeQueries({ queryKey: ["me"] });
     queries.removeQueries({ queryKey: ["setup"] });
-    await navigate(safeTarget(state?.from), { replace: true });
+    await navigate(to ?? safeTarget(state?.from), { replace: true });
   };
 }
 
@@ -154,6 +155,8 @@ function SecondStep({ back }: { back: () => void }) {
 export function SetupPage() {
   const { t } = useTranslation();
   const [data, setData] = useState({ setup_code: "", name: "", email: "", password: "" });
+  const [welcome, setWelcome] = useState(true);
+  const [phone, setPhone] = useState(false);
   const enter = useEnter();
   const setup = useQuery({ queryKey: ["setup"], queryFn: () => api<{ needed: boolean }>("GET", "/setup") });
   const send = useMutation({
@@ -165,7 +168,7 @@ export function SetupPage() {
       }),
     onSuccess: () => {
       chosenBeforeSignIn.language = null;
-      void enter();
+      void enter(phone ? "/setup/two-factor" : "/setup/start");
     },
   });
   const field = (name: keyof typeof data) => ({
@@ -175,9 +178,34 @@ export function SetupPage() {
     required: true,
     onChange: (e: { target: { value: string } }) => setData({ ...data, [name]: e.target.value }),
   });
-  if (setup.data && !setup.data.needed && !send.isSuccess) return <Navigate to="/login" replace />;
+  if (setup.data && !setup.data.needed && !send.isSuccess) return <Navigate to="/setup/start" replace />;
+  if (welcome)
+    return (
+      <PlainPage title={t("setup.title")} text={t("wizard.welcome.text")}>
+        <Progress step={1} />
+        <ChoiceField
+          label={t("wizard.welcome.language")}
+          help="your_language"
+          name="language"
+          value={i18n.language as Language}
+          onChange={(language) => {
+            chosenBeforeSignIn.language = language;
+            void setLanguage(language);
+          }}
+          choices={(Object.keys(LANGUAGES) as Language[]).map((value) => ({
+            value,
+            title: <span lang={value}>{LANGUAGES[value]}</span>,
+          }))}
+        />
+        <p className="mt-3 text-sm text-muted">{t("wizard.welcome.change")}</p>
+        <Button look="primary" className="mt-6" onClick={() => setWelcome(false)}>
+          {t("wizard.welcome.start")}
+        </Button>
+      </PlainPage>
+    );
   return (
-    <PlainPage title={t("setup.title")} text={t("setup.text")}>
+    <PlainPage title={t("wizard.account.title")} text={t("setup.text")}>
+      <Progress step={2} />
       <Form
         onSubmit={() => send.mutate()}
         button={t("setup.button")}
@@ -216,6 +244,14 @@ export function SetupPage() {
           autoComplete="new-password"
           hint={t("password.rule")}
           {...field("password")}
+        />
+        <CheckField
+          label={t("wizard.account.phone")}
+          help="require_phone_code"
+          hint={t("wizard.account.phoneText")}
+          name="phone"
+          checked={phone}
+          onChange={setPhone}
         />
       </Form>
     </PlainPage>

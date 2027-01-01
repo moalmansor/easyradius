@@ -8,6 +8,8 @@ import en from "../src/locales/en/ui.json" with { type: "json" };
 
 export const PASSWORD = "blue-window-river-42";
 export const WORDS = { en, ar };
+/** The name of a text, such as users.title. Seeing one means that its words are missing. */
+const NAMES = new RegExp(`(?<![\\w./-])(${Object.keys(en).join("|")})\\.[a-z]\\w*`);
 export type Language = "en" | "ar";
 /** Firefox and Safari's engine run on GitHub, where they can be installed. */
 export const PROJECTS = ["en-desktop-light", "ar-desktop-dark", "en-phone-dark", "ar-phone-light"].concat(
@@ -71,7 +73,7 @@ export async function check(page: Page, language: Language, name: string) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.locator(".animate-pulse")).toHaveCount(0);
   const text = await page.locator("body").innerText();
-  expect(text, "a text is missing").not.toMatch(/\b(common|field|settings|home|health|audit|admins)\.[a-z]/);
+  expect(text, "a text is missing").not.toMatch(NAMES);
   const sideways = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );

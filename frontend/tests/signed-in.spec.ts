@@ -13,6 +13,20 @@ const PAGES = {
   "web-certificate": "/settings/web-certificate",
   "audit-log": "/settings/audit-log",
   account: "/account",
+  users: "/users",
+  import: "/users/import",
+  "year-change": "/users/year-change",
+  plans: "/plans",
+  "plan-new": "/plans/new",
+  devices: "/devices",
+  "device-new": "/devices/new",
+  guests: "/guests",
+  tools: "/tools",
+  "test-login": "/tools/test",
+  limits: "/help/limits",
+  connections: "/settings/connections",
+  server: "/settings/server",
+  "voucher-cards": "/settings/vouchers",
 };
 
 for (const [name, path] of Object.entries(PAGES))

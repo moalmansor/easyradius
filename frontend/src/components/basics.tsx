@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
   CircleHelp,
   Info,
   LoaderCircle,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { ApiError } from "../lib/api";
 
 const LOOK = {
@@ -129,16 +131,52 @@ export function ErrorBox({ error, again }: { error: unknown; again?: () => void 
   );
 }
 
-export function PageHeader({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+/** An empty page explains itself and has one big button. */
+export function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-card border bg-surface px-5 py-10 text-center">
+      <h2 className="text-xl leading-7 font-semibold">{title}</h2>
+      <p className="mx-auto mt-1 max-w-120 text-muted">{text}</p>
+      {children && <div className="mt-5 flex flex-wrap justify-center gap-3">{children}</div>}
+    </div>
+  );
+}
+
+const LINK =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 py-2 hover:underline";
+export const LINKS = {
+  primary: `${LINK} bg-primary text-on-primary font-semibold`,
+  plain: `${LINK} border border-control bg-surface text-text`,
+  quiet: "inline-flex min-h-11 items-center text-primary underline underline-offset-4 hover:no-underline",
+};
+
+export function PageHeader({
+  title,
+  text,
+  action,
+  back,
+}: {
+  title: ReactNode;
+  text?: ReactNode;
+  action?: ReactNode;
+  /** The page above this one. */
+  back?: { to: string; label: string };
+}) {
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div>
+      <div className="min-w-0">
+        {back && (
+          <Link to={back.to} className={`${LINKS.quiet} gap-1 text-sm`}>
+            <ChevronLeft aria-hidden className="size-4 rtl:-scale-x-100" />
+            {back.label}
+          </Link>
+        )}
         <h1 className="text-[1.75rem] leading-9 font-semibold" tabIndex={-1} id="page-title">
           {title}
         </h1>
         {text && <p className="mt-1 text-muted">{text}</p>}
       </div>
-      {action}
+      {action && <div className="flex flex-wrap gap-3">{action}</div>}
     </header>
   );
 }

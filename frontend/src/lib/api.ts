@@ -104,6 +104,140 @@ export interface Certificate {
   names: string[];
 }
 
+export type PersonStatus = "active" | "paused" | "disabled" | "expired" | "deleted";
+export interface Person {
+  id: string;
+  username: string;
+  full_name: string | null;
+  plan_id: string | null;
+  plan: string | null;
+  status: PersonStatus;
+  online: boolean;
+  expires_at: string | null;
+  last_login_at: string | null;
+}
+export interface Limits {
+  down_kbps: number | null;
+  up_kbps: number | null;
+  max_devices: number | null;
+  unlimited: ("speed" | "devices")[];
+}
+export interface PersonDetails extends Person {
+  email: string | null;
+  phone: string | null;
+  reference_number: string | null;
+  notes: string | null;
+  paused_until: string | null;
+  first_login_at: string | null;
+  created_at: string;
+  password_kind: "nt" | "pbkdf2" | "vpn" | null;
+  works_with: string[];
+  limits: Limits;
+}
+export interface LoginEvent {
+  at: string;
+  accepted: boolean;
+  reason: string;
+  method: string | null;
+  mac: string | null;
+  device: string | null;
+  test: boolean;
+}
+/** A change that can be taken back with POST /undo/{id}. */
+export interface Changed {
+  id: string;
+  changed: number;
+  skipped: number;
+}
+export interface Hours {
+  weekdays: number[];
+  start: string;
+  end: string;
+}
+export interface PlanFields {
+  description: string | null;
+  down_kbps: number | null;
+  up_kbps: number | null;
+  max_devices: number | null;
+  valid_for_seconds: number | null;
+  valid_from: "first_login" | "creation";
+  hours: Hours[];
+}
+export interface Plan extends PlanFields {
+  id: string;
+  name: string;
+  template_key: string | null;
+  is_default: boolean;
+  users: number;
+}
+export interface Ability {
+  support: string;
+  note: string | null;
+}
+export interface Brand {
+  key: string;
+  name: string;
+  kinds: string[];
+  models: { key: string; name: string }[];
+  one_password_for_all: boolean;
+  own: boolean;
+  features: Record<string, Ability>;
+}
+export interface Site {
+  id: string;
+  name: string;
+  devices: number;
+}
+export interface Device {
+  id: string;
+  brand: string;
+  brand_name: string;
+  model: string | null;
+  kind: string;
+  name: string;
+  address: string;
+  public_address: boolean;
+  site_id: string;
+  site: string;
+  location_note: string | null;
+  interim_seconds: number;
+  allow_older: boolean;
+  when_server_down: "refuse" | "known_devices" | "everyone" | null;
+  status: "online" | "quiet" | "never" | "password_wrong" | "older_method";
+  last_seen_at: string | null;
+  last_problem_at: string | null;
+  vpn_looks_like_login: boolean;
+  features: Record<string, Ability>;
+}
+export interface GuideSection {
+  key: string;
+  intro: string[];
+  steps: { text: string; copy_values: { label: string | null; value: string }[] }[];
+  warnings: string[];
+  checked: string | null;
+}
+export interface Batch {
+  id: string;
+  name: string;
+  plan: string;
+  quantity: number;
+  people_per_code: number;
+  valid_for_seconds: number | null;
+  valid_from: string;
+  use_before: string | null;
+  created_at: string;
+  unused: number;
+  in_use: number;
+  expired: number;
+  cancelled: number;
+}
+export interface Connections {
+  secure_wifi: boolean;
+  guest_page: boolean;
+  vpn: boolean;
+  cable: boolean;
+}
+
 /** What went wrong and how to fix it, already in the person's language. */
 export class ApiError extends Error {
   constructor(
@@ -145,7 +279,8 @@ export async function api<T>(
   options: Options = {},
 ): Promise<T> {
   const headers: Record<string, string> = { "X-Language": i18n.language };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const file = body instanceof Blob;
+  if (body !== undefined) headers["Content-Type"] = file ? "application/octet-stream" : "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = csrf;
   if (options.background) headers["X-Background"] = "1";
   let answer: Response;
@@ -154,7 +289,7 @@ export async function api<T>(
       method,
       headers,
       credentials: "same-origin",
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, "offline", i18n.t("errors.offline.title"), i18n.t("errors.offline.fix"));

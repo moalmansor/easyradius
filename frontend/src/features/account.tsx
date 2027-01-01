@@ -159,7 +159,7 @@ function Password() {
   );
 }
 
-function TwoFactor() {
+export function TwoFactor() {
   const { t } = useTranslation();
   const me = useMe();
   const { confirm } = useHelpers();

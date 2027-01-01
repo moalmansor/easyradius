@@ -3,6 +3,7 @@ import { Popover } from "radix-ui";
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiError } from "../lib/api";
+import { UNITS, useDuration } from "../lib/format";
 import { strength } from "../lib/strength";
 
 /** "What is this?": opens with a click, a tap or the keyboard. Every setting has one (checked by a test). */
@@ -221,7 +222,8 @@ export function CheckField({
   );
 }
 
-export function CopyField({ label, value }: { label: string; value: string }) {
+/** With `lines`, a value of several lines (commands for a router) is shown as a whole. */
+export function CopyField({ label, value, lines }: { label: string; value: string; lines?: boolean }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const id = useId();
@@ -230,7 +232,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
       await navigator.clipboard.writeText(value);
     } catch {
       // Older browsers: the value is selected, so the person can copy it by hand.
-      (document.getElementById(id) as HTMLInputElement | null)?.select();
+      (document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null)?.select();
       return;
     }
     setCopied(true);
@@ -242,14 +244,26 @@ export function CopyField({ label, value }: { label: string; value: string }) {
         {label}
       </label>
       <div className="mt-1 flex gap-2">
-        <input
-          id={id}
-          readOnly
-          dir="ltr"
-          value={value}
-          onFocus={(e) => e.target.select()}
-          className={`${BOX} font-mono`}
-        />
+        {lines && (value.includes("\n") || value.length > 45) ? (
+          <textarea
+            id={id}
+            readOnly
+            dir="ltr"
+            rows={Math.min(8, value.split("\n").length + Math.floor(value.length / 90))}
+            value={value}
+            onFocus={(e) => e.target.select()}
+            className={`${BOX} font-mono text-sm`}
+          />
+        ) : (
+          <input
+            id={id}
+            readOnly
+            dir="ltr"
+            value={value}
+            onFocus={(e) => e.target.select()}
+            className={`${BOX} font-mono`}
+          />
+        )}
         <button
           type="button"
           onClick={copy}
@@ -260,5 +274,283 @@ export function CopyField({ label, value }: { label: string; value: string }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** One of a few possibilities, each with a sentence that explains it. */
+export function ChoiceField<T extends string>({
+  label,
+  help,
+  error,
+  name,
+  value,
+  onChange,
+  choices,
+  columns,
+}: Omit<Common, "hint"> & {
+  value: T | null;
+  onChange: (value: T) => void;
+  choices: { value: T; title: ReactNode; text?: ReactNode; picture?: string }[];
+  columns?: boolean;
+}) {
+  const id = useId();
+  const message = messageFor(error, name);
+  return (
+    <fieldset aria-describedby={message ? `${id}-error` : undefined}>
+      <legend className="contents">
+        <span className="inline-flex items-center font-semibold">{label}</span>
+      </legend>
+      <HelpTip id={help} label={label} />
+      <div className={columns ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" : "space-y-3"}>
+        {choices.map((choice) => (
+          <label
+            key={choice.value}
+            className={`flex min-h-11 cursor-pointer gap-3 rounded-control border bg-surface p-3 ${columns ? "items-center" : "items-start"} ${value === choice.value ? "border-primary ring-1 ring-primary" : "border-control"}`}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={choice.value}
+              checked={value === choice.value}
+              onChange={() => onChange(choice.value)}
+              className={`size-5 shrink-0 cursor-pointer accent-primary ${columns ? "" : "mt-0.5"}`}
+            />
+            {choice.picture && (
+              <img src={choice.picture} alt="" className="size-8 shrink-0 rounded-control bg-white p-0.5" />
+            )}
+            <span className="min-w-0">
+              <span className={columns ? "" : "font-semibold"}>{choice.title}</span>
+              {choice.text && <span className="block text-sm text-muted">{choice.text}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      {message && (
+        <p id={`${id}-error`} className="mt-1 text-danger">
+          {message}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/** Several lines. */
+export function NoteField({
+  label,
+  help,
+  hint,
+  error,
+  name,
+  value,
+  onChange,
+}: Common & { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label={label} help={help} hint={hint} error={messageFor(error, name)}>
+      {(a) => (
+        <textarea
+          name={name}
+          dir="auto"
+          rows={3}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          {...a}
+          className={BOX}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** Mbps on the screen, kbps inside. Empty means unlimited. Arabic digits and commas are understood, too. */
+export function readNumber(text: string): number | null {
+  const plain = text
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[٫,]/g, ".")
+    .trim();
+  return /^\d+(\.\d+)?$/.test(plain) ? Number(plain) : null;
+}
+
+/** A number that may stay empty, with its unit behind it. */
+export function NumberField({
+  label,
+  help,
+  hint,
+  error,
+  name,
+  unit,
+  factor = 1,
+  value,
+  onChange,
+  empty,
+  required,
+}: Common & {
+  unit?: string;
+  factor?: number;
+  value: number | null;
+  onChange: (value: number | null) => void;
+  /** What an empty field means, for example “Unlimited”. */
+  empty?: string;
+  required?: boolean;
+}) {
+  const [text, setText] = useState(value === null ? "" : String(value / factor));
+  const shown = readNumber(text);
+  // The value changed from outside, for example by choosing a template.
+  if ((shown === null ? null : Math.round(shown * factor)) !== value && (value !== null || shown !== null))
+    setText(value === null ? "" : String(value / factor));
+  return (
+    <Field label={label} help={help} hint={hint} error={messageFor(error, name)}>
+      {(a) => (
+        <div className="flex items-center gap-2">
+          <input
+            name={name}
+            dir="ltr"
+            inputMode="decimal"
+            placeholder={empty}
+            required={required}
+            value={text}
+            onChange={(e) => {
+              const typed = e.target.value.replace(/[^\d٠-٩.,٫]/g, "");
+              const number = readNumber(typed.replace(/[.,٫]$/, ""));
+              setText(typed);
+              onChange(number === null ? null : Math.round(number * factor));
+            }}
+            {...a}
+            className={`${BOX} rtl:text-end`}
+          />
+          {unit && (
+            <bdi dir="auto" className="shrink-0 text-muted">
+              {unit}
+            </bdi>
+          )}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+/** How long something is valid: a few usual times, or an own one. */
+export function DurationField({
+  label,
+  help,
+  hint,
+  error,
+  name,
+  value,
+  onChange,
+  empty,
+  usual,
+}: Common & {
+  value: number | null;
+  onChange: (value: number | null) => void;
+  empty: string;
+  usual: number[];
+}) {
+  const { t } = useTranslation();
+  const words = useDuration();
+  const [own, setOwn] = useState(value !== null && !usual.includes(value));
+  const found = UNITS.find(([, size]) => value !== null && value % size === 0) ?? UNITS[0];
+  const [unit, setUnit] = useState<number>(found[1]);
+  return (
+    <>
+      <SelectField
+        label={label}
+        help={help}
+        hint={hint}
+        error={own ? null : error}
+        name={name}
+        value={own ? "own" : (value ?? "")}
+        onChange={(e) => {
+          setOwn(e.target.value === "own");
+          if (e.target.value !== "own") onChange(e.target.value ? Number(e.target.value) : null);
+        }}
+      >
+        <option value="">{empty}</option>
+        {usual.map((seconds) => (
+          <option key={seconds} value={seconds}>
+            {words(seconds)}
+          </option>
+        ))}
+        <option value="own">{t("duration.own")}</option>
+      </SelectField>
+      {own && (
+        <div className="grid grid-cols-2 items-end gap-3">
+          <NumberField
+            label={t("duration.amount")}
+            help="duration_amount"
+            name={name}
+            error={error}
+            factor={unit}
+            value={value}
+            onChange={onChange}
+            required
+          />
+          <SelectField
+            label={t("duration.unit")}
+            help="duration_unit"
+            name={`${name}_unit`}
+            value={unit}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              if (value !== null) onChange((value / unit) * next);
+              setUnit(next);
+            }}
+          >
+            {UNITS.map(([key, size]) => (
+              <option key={key} value={size}>
+                {t(`duration.names.${key}`)}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Choose a file by clicking or by dropping it here. */
+export function FileField({
+  label,
+  help,
+  hint,
+  accept,
+  onFile,
+  busy,
+}: Omit<Common, "name"> & { accept: string; onFile: (file: File) => void; busy?: boolean }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const take = (file: File | undefined) => {
+    if (!file || busy) return;
+    setName(file.name);
+    onFile(file);
+  };
+  return (
+    <Field label={label} help={help} hint={hint}>
+      {(a) => (
+        // biome-ignore lint/a11y/noStaticElementInteractions: dropping is an extra, the button inside does the same
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            take(e.dataTransfer.files[0]);
+          }}
+          className="relative flex flex-wrap items-center gap-3 rounded-control border border-dashed border-control p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
+        >
+          <span className="inline-flex min-h-11 items-center rounded-control border border-control bg-surface px-5">
+            {t("common.chooseFile")}
+          </span>
+          <bdi className="break-all text-muted">{name || t("common.noFile")}</bdi>
+          <input
+            type="file"
+            accept={accept}
+            {...a}
+            className="absolute inset-0 cursor-pointer opacity-0"
+            onChange={(e) => {
+              take(e.target.files?.[0]);
+              e.target.value = ""; // The same file can be chosen again after it was corrected.
+            }}
+          />
+        </div>
+      )}
+    </Field>
   );
 }

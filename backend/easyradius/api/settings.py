@@ -38,6 +38,10 @@ class OrganizationSettings(Shape):
     digits: Literal["western", "arabic"]
 
 
+class OrganizationInfo(OrganizationSettings):
+    has_logo: bool
+
+
 class ServerAddress(Shape):
     """Empty: the server finds its own address."""
 
@@ -100,8 +104,9 @@ class CertificateChange(Shape):
 
 # ---------------------------------------------------------------- organization
 @router.get("/settings/organization")
-def organization(who: Manager) -> OrganizationSettings:
-    return OrganizationSettings.model_validate(who.tenant, from_attributes=True)
+def organization(who: Manager) -> OrganizationInfo:
+    given = {k: getattr(who.tenant, k) for k in OrganizationSettings.model_fields}
+    return OrganizationInfo(**given, has_logo=who.tenant.logo_file_id is not None)
 
 
 @router.get("/settings/organization/logo", response_class=Response)
@@ -149,14 +154,14 @@ def change_server(data: ServerAddress, who: Manager) -> ServerInfo:
 
 
 @router.patch("/settings/organization")
-def change_organization(data: OrganizationSettings, who: Manager) -> OrganizationSettings:
-    before = organization(who).model_dump()
+def change_organization(data: OrganizationSettings, who: Manager) -> OrganizationInfo:
+    before = organization(who).model_dump(exclude={"has_logo"})
     for field, value in data.model_dump().items():
         setattr(who.tenant, field, value)
     changes = difference(before, data.model_dump())
     if changes:
         record(who.db, who.actor, who.tenant.id, "settings.changed", "settings", "organization", None, changes)
-    return data
+    return organization(who)
 
 
 # ---------------------------------------------------------------- sign-in safety

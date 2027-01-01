@@ -25,7 +25,10 @@ export function Form({
   fields,
   children,
   extra,
+  danger,
 }: {
+  /** The button deletes something. */
+  danger?: boolean;
   onSubmit: () => void;
   button: string;
   busy: boolean;
@@ -44,7 +47,7 @@ export function Form({
       {children}
       <FormError error={error} fields={fields} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" look="primary" busy={busy}>
+        <Button type="submit" look={danger ? "danger" : "primary"} busy={busy}>
           {button}
         </Button>
         {extra}
@@ -59,7 +62,12 @@ export function Advanced({
   onToggle,
   changed,
   children,
+  title,
+  changedText,
 }: {
+  /** Another name than “Advanced options”. */
+  title?: string;
+  changedText?: string;
   open: boolean;
   onToggle: () => void;
   changed?: boolean;
@@ -78,9 +86,9 @@ export function Advanced({
       >
         <ChevronRight aria-hidden className={`size-5 shrink-0 ${open ? "rotate-90" : "rtl:-scale-x-100"}`} />
         <span>
-          {t("common.advanced")}
+          {title ?? t("common.advanced")}
           {!open && changed && (
-            <span className="block text-sm text-warning">{t("common.advancedChanged")}</span>
+            <span className="block text-sm text-warning">{changedText ?? t("common.advancedChanged")}</span>
           )}
         </span>
       </button>

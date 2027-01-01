@@ -64,7 +64,8 @@ export interface Question {
 }
 
 interface Helpers {
-  say: (message: string) => void;
+  /** With `undo`, the message stays longer and offers to take the change back. */
+  say: (message: string, undo?: () => Promise<unknown>) => void;
   confirm: (question: Question) => Promise<boolean>;
   /** Runs an action, and asks for the password in between when the server wants it. */
   guarded: <T>(action: () => Promise<T>) => Promise<T>;
@@ -82,17 +83,28 @@ export class Cancelled extends Error {}
 
 export function Overlays({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; undo?: () => Promise<unknown> } | null>(null);
+  const queries = useQueryClient();
   const [question, setQuestion] = useState<Question | null>(null);
   const [asking, setAsking] = useState(false);
   const answer = useRef<(value: boolean) => void>(() => {});
   const timer = useRef(0);
 
-  const say = useCallback((text: string) => {
+  const say = useCallback((text: string, undo?: () => Promise<unknown>) => {
     window.clearTimeout(timer.current);
-    setMessage(text);
-    timer.current = window.setTimeout(() => setMessage(null), 6000);
+    setMessage({ text, undo });
+    timer.current = window.setTimeout(() => setMessage(null), undo ? 15_000 : 6000);
   }, []);
+  const takeBack = useMutation({
+    mutationFn: (undo: () => Promise<unknown>) => undo(),
+    onSuccess: () => say(t("common.undone")),
+    onError: (error) =>
+      say(error instanceof ApiError ? `${error.title} ${error.fix}` : t("errors.unknown.title")),
+    onSettled: () => {
+      queries.removeQueries({ type: "inactive" });
+      return queries.invalidateQueries();
+    },
+  });
   const confirm = useCallback((next: Question) => {
     setQuestion(next);
     return new Promise<boolean>((resolve) => {
@@ -150,7 +162,16 @@ export function Overlays({ children }: { children: ReactNode }) {
         {message && (
           <div className="pointer-events-auto flex items-center gap-3 rounded-control border border-control bg-surface px-5 py-3 shadow-lg">
             <CheckCircle2 aria-hidden className="size-5 text-success" />
-            {message}
+            <span>{message.text}</span>
+            {message.undo && (
+              <Button
+                look="quiet"
+                busy={takeBack.isPending}
+                onClick={() => message.undo && takeBack.mutate(message.undo)}
+              >
+                {t("common.undo")}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -194,7 +215,9 @@ function PasswordAgain({ done }: { done: () => void }) {
 /** A change on the server: shows it is busy, says when it is done, and refreshes what it touched. */
 export function useChange<In, Out>(options: {
   run: (input: In) => Promise<Out>;
-  done?: string;
+  done?: string | ((result: Out) => string);
+  /** How to take the change back, if that is possible. */
+  undo?: (result: Out) => () => Promise<unknown>;
   refresh?: string[];
   after?: (result: Out) => void;
 }) {
@@ -203,8 +226,11 @@ export function useChange<In, Out>(options: {
   const change = useMutation({
     mutationFn: (input: In) => guarded(() => options.run(input)),
     onSuccess: async (result) => {
-      if (options.done) say(options.done);
+      if (options.done)
+        say(typeof options.done === "string" ? options.done : options.done(result), options.undo?.(result));
       options.after?.(result);
+      // Pages that are not open now must not start with an old answer: their forms would keep it.
+      queries.removeQueries({ type: "inactive" });
       await Promise.all((options.refresh ?? []).map((key) => queries.invalidateQueries({ queryKey: [key] })));
     },
   });
