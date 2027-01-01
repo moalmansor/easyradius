@@ -3,6 +3,7 @@
 The long one with the full targets belongs to Phase 7. Rates per second and seconds: ER_LOAD_LOGINS, ER_LOAD_REPORTS,
 ER_LOAD_SECONDS."""
 
+import ipaddress
 import os
 import statistics
 import time
@@ -22,6 +23,7 @@ from easyradius.radius.fr3.client import sign_in
 pytestmark = pytest.mark.skipif(not os.environ.get("ER_LOAD"), reason="runs every week, see .github/workflows/load.yml")
 
 PEOPLE, ROUTERS, WORKERS = 10_000, 20, 24
+ADDRESSES = [str(ipaddress.ip_address("127.0.0.2") + n) for n in range(ROUTERS)]
 LOGINS = int(os.environ.get("ER_LOAD_LOGINS", "100"))
 REPORTS = int(os.environ.get("ER_LOAD_REPORTS", "35"))
 SECONDS = int(os.environ.get("ER_LOAD_SECONDS", "30"))
@@ -52,8 +54,8 @@ INSERT INTO radius.login_events (at, tenant_id, site_id, device_id, user_id, use
 
 
 def _fill(world: World) -> None:  # noqa: F811
-    for number in range(3, ROUTERS + 2):
-        world.new_router(f"127.0.0.{number}", sync=False)
+    for address in ADDRESSES[1:]:
+        world.new_router(address, sync=False)
     world.sync()
     key, plain = bytes.fromhex(LOGIN_KEY), logins.nt_hash("load-password-1")
     world.run("UPDATE app.plans SET data_limit_bytes = 9000000000000, data_period = 'month'")
@@ -99,11 +101,16 @@ def test_ten_thousand_people(world: World, boss, capsys) -> None:  # noqa: F811
 
     def login(n: int) -> float | None:
         mac = f"02-00-{n >> 24 & 255:02X}-{n >> 16 & 255:02X}-{n >> 8 & 255:02X}-{n & 255:02X}"
-        source = f"127.0.0.{2 + n % ROUTERS}"
         target = probe.Target("127.0.0.1", SECRET)
         begin = time.perf_counter()
         answer = sign_in(
-            target, f"load{n % PEOPLE}", "load-password-1", "pap", ((31, mac.encode()),), source=source, timeout=3.0
+            target,
+            f"load{n % PEOPLE}",
+            "load-password-1",
+            "pap",
+            ((31, mac.encode()),),
+            source=ADDRESSES[n % ROUTERS],
+            timeout=3.0,
         )
         return time.perf_counter() - begin if accepted(answer) else None
 
@@ -113,7 +120,7 @@ def test_ten_thousand_people(world: World, boss, capsys) -> None:  # noqa: F811
         begin = time.perf_counter()
         answer = probe.exchange(
             probe.Target("127.0.0.1", SECRET, 1813), probe.ACCOUNTING_REQUEST, values,
-            source=f"127.0.0.{2 + n % 500 % ROUTERS}", sealed=False, timeout=3.0,
+            source=ADDRESSES[n % 500 % ROUTERS], sealed=False, timeout=3.0,
         )  # fmt: skip
         return time.perf_counter() - begin if answer else None
 

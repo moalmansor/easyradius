@@ -20,7 +20,7 @@ No requirement was dropped. These points differ from the architecture written in
 
 | # | Phase 0 plan | Now | Why |
 |---|---|---|---|
-| 8 | The background service sends the commands | The root helper sends them with `radclient`, next to FreeRADIUS | `radclient` knows the attribute names of all brands, and the router sees the address that it knows. The helper checks every value; the router's password goes through a file that only it can read |
+| 8 | The background service sends the commands | The root helper sends them with `radclient`, next to FreeRADIUS | `radclient` knows the attribute names of all brands, and the router sees the address that it knows. The helper checks every value; the router's password goes straight into `radclient`, never onto the command line or the disk |
 | 9 | Accepted, refused, no answer, not supported | Also "the connection was already over" and "could not be sent" | An admin needs to know whether the router or our server is the problem |
 | 10 | If a speed can't be changed live, the admin chooses | The admin still chooses. When an *allowance* asks for it, the connection is ended, and the next sign-in has the right speed | Nobody is there to ask |
 | 11 | A router group needs a name for the slow speed: not written down | `<plan> slow` | For brands that take a group name instead of a number. The plan page says it |

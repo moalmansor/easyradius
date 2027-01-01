@@ -1,6 +1,5 @@
 """Allowances, special days, disconnect and speed changes: real reports, and a router that answers our commands."""
 
-import hashlib
 import json
 import socket
 import subprocess
@@ -44,10 +43,6 @@ def seconds_left(answer: probe.Answer | None) -> int | None:
     return int.from_bytes(value) if value else None
 
 
-def sign(data: bytes) -> bytes:
-    return hashlib.md5(data, usedforsecurity=False).digest()
-
-
 class Router(threading.Thread):
     """Listens like a router on port 3799. `mood`: accept, refuse or silent."""
 
@@ -68,14 +63,14 @@ class Router(threading.Thread):
             except TimeoutError:
                 continue
             # RFC 5176: the request is signed like a report about a connection.
-            assert request[4:20] == sign(request[:4] + bytes(16) + request[20:] + SECRET.encode())
+            assert request[4:20] == probe.sign(request[:4] + bytes(16) + request[20:], SECRET.encode())
             attributes = probe._attributes(request)
             self.heard.append((request[0], dict(attributes), [v for k, v in attributes if k == 26]))
             if self.mood == "silent":
                 continue
             body = b"" if self.mood == "accept" else probe._attribute(101, (503).to_bytes(4))
             head = bytes([request[0] + (1 if self.mood == "accept" else 2), request[1]]) + (20 + len(body)).to_bytes(2)
-            self.socket.sendto(head + sign(head + request[4:20] + body + SECRET.encode()) + body, sender)
+            self.socket.sendto(head + probe.sign(head + request[4:20] + body, SECRET.encode()) + body, sender)
 
 
 @pytest.fixture
@@ -84,10 +79,15 @@ def router(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:  
 
     from easyradius.core import helper
 
-    def run(*command: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    def run(*command: str, given: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
         """The same radclient, but the one next to FreeRADIUS."""
         return subprocess.run(
-            ["docker", "exec", world.log, *command], capture_output=True, text=True, timeout=timeout, check=False
+            ["docker", "exec", "-i", world.log, *command],
+            input=given,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
         )
 
     monkeypatch.setattr(agent_actions, "run", run)

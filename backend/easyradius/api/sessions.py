@@ -122,6 +122,8 @@ def _connection(r: Any) -> Connection:
     )  # fmt: skip
 
 
+# The SQL of this page is put together from fixed pieces of our own code only. Everything that a person typed is a
+# parameter (:q, :site, ...). So the scanner is told that these four places are fine (nosemgrep).
 COLUMNS = f"""s.radacctid, s.user_id, {NAME} AS name, s.username, u.kind, s.acctstarttime, s.acctstoptime,
   s.acctsessiontime, s.acctoutputoctets, s.acctinputoctets, s.device_id, d.name AS device, l.name AS site,
   host(s.framedipaddress) AS ip, s.callingstationid, s.speed_mode, s.closed_by, s.acctterminatecause,
@@ -151,9 +153,10 @@ def live(
     where += [f"s.{k}_id = :{k}" for k in ("site", "device", "user") if values[k]]
     order = {"newest": "s.acctstarttime DESC", "data": "s.acctinputoctets + s.acctoutputoctets DESC"}[sort]
     query = f"FROM radius.radacct s {JOINED} WHERE {' AND '.join(where)}"
-    total = who.db.scalar(text(f"SELECT count(*) {query}"), values) or 0
+    total = who.db.scalar(text(f"SELECT count(*) {query}"), values) or 0  # nosemgrep
+    page = f"SELECT {COLUMNS} {query} ORDER BY {order}, s.radacctid DESC LIMIT :limit OFFSET :offset"
     rows = who.db.execute(
-        text(f"SELECT {COLUMNS} {query} ORDER BY {order}, s.radacctid DESC LIMIT :limit OFFSET :offset"),
+        text(page),  # nosemgrep
         {**values, "limit": limit, "offset": offset},
     )
     return Live(items=[_connection(r) for r in rows], total=total)
@@ -196,7 +199,7 @@ def history(
     where += ["(s.acctstarttime, s.radacctid) < (:at, :number)"] * bool(at)
     rows = list(
         who.db.execute(
-            text(
+            text(  # nosemgrep
                 f"SELECT {COLUMNS} FROM radius.sessions s {JOINED} WHERE {' AND '.join(where)}"  # noqa: S608
                 " ORDER BY s.acctstarttime DESC, s.radacctid DESC LIMIT :limit"
             ),
@@ -237,7 +240,7 @@ def logins(
     where += ["(e.at, e.id) < (:at, :number)"] * bool(at)
     rows = list(
         who.db.execute(
-            text(
+            text(  # nosemgrep
                 "SELECT e.id, e.at, e.accepted, e.reason_code, e.username, e.user_id, e.method, e.mac, e.device_id,"  # noqa: S608 - fixed parts, values are parameters
                 " d.name AS device, l.name AS site, e.source, e.technical_detail FROM radius.login_events e"
                 " LEFT JOIN users u ON u.id = e.user_id LEFT JOIN devices d ON d.id = e.device_id"

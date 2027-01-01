@@ -62,10 +62,14 @@ def _adjust(
     return row
 
 
+_STARTS = {
+    "data": text("(SELECT data_starts FROM radius.allowance(cast(:start_user AS uuid), NULL))"),
+    "time": text("(SELECT time_starts FROM radius.allowance(cast(:start_user AS uuid), NULL))"),
+}
+
+
 def _start(user: UUID, kind: Literal["data", "time"]) -> Any:
-    return text(f"(SELECT {kind}_starts FROM radius.allowance(cast(:start_user AS uuid), NULL))").bindparams(  # noqa: S608
-        start_user=user
-    )
+    return _STARTS[kind].bindparams(start_user=user)
 
 
 def add(db: Session, tenant: UUID, admin: UUID, user: UUID, *, data: int = 0, seconds: int = 0) -> BulkOperation:

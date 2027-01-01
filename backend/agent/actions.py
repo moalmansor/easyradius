@@ -266,12 +266,12 @@ class Actions:
                 raise Refused("an attribute is not allowed")
             lines.append(f"{name} = '" + value.replace("\\", "\\\\").replace("'", "\\'") + "'")
         target = f"[{address}]:{port}" if address.version == 6 else f"{address}:{port}"
-        # Files that only this helper can read: a secret on the command line would be visible to every program.
+        # The secret goes straight into the program: every other program could see it on the command line, and it is
+        # never on the disk. The request is in a file that only this helper can read.
         with tempfile.TemporaryDirectory(dir=self.state, prefix=".command-") as folder:
-            (Path(folder) / "secret").write_text(f"{secret}\n", encoding="utf-8")
             (Path(folder) / "request").write_text("\n".join(lines) + "\n", encoding="utf-8")
-            files = ("-S", f"{folder}/secret", "-f", f"{folder}/request")
-            output = run("radclient", "-x", "-r", "3", "-t", "2", *files, target, kind).stdout
+            command = ("radclient", "-x", "-r", "3", "-t", "2", "-S", "/dev/stdin", "-f", f"{folder}/request")
+            output = run(*command, target, kind, given=f"{secret}\n").stdout
         answer = _ANSWER.search(output)
         if answer is None:
             sent = re.search(r"^Sent (Disconnect|CoA)-Request ", output, re.MULTILINE)

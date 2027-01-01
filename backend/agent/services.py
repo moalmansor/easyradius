@@ -19,10 +19,10 @@ RADIUS_USER = "freerad"
 SERVICES = ("easyradius-api", "easyradius-worker", "easyradius-agent", RADIUS, "caddy", "postgresql")
 
 
-def run(*command: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
-    """Never a shell, always a fixed program with separate arguments."""
+def run(*command: str, timeout: int = 60, given: str | None = None) -> subprocess.CompletedProcess[str]:
+    """Never a shell, always a fixed program with separate arguments. `given` is what the program reads (stdin)."""
     return subprocess.run(  # noqa: S603
-        command, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
+        command, input=given, capture_output=True, text=True, errors="replace", timeout=timeout, check=False
     )
 
 

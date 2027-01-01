@@ -293,15 +293,16 @@ def test_strange_commands_are_refused(helper, wrong):
 def test_command_hides_the_password_and_keeps_quotes(helper, monkeypatch):
     seen = {}
 
-    def run(*command: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
-        seen["command"] = command
+    def run(*command: str, given: str) -> subprocess.CompletedProcess[str]:
+        seen["command"], seen["given"] = command, given
         seen["request"] = Path(command[command.index("-f") + 1]).read_text(encoding="utf-8")
-        seen["mode"] = Path(command[command.index("-S") + 1]).parent.stat().st_mode & 0o777
+        seen["mode"] = Path(command[command.index("-f") + 1]).parent.stat().st_mode & 0o777
         return subprocess.CompletedProcess(command, 0, "Sent Disconnect-Request Id 1", "")
 
     monkeypatch.setattr(agent_actions, "run", run)
     answer = helper.device_command(COMMAND | {"attributes": [["User-Name", "o'neil\\"]]})
     assert answer == {"result": "no_answer", "cause": None}
-    assert COMMAND["secret"] not in " ".join(seen["command"])
+    assert COMMAND["secret"] not in " ".join(seen["command"]) + seen["request"]
+    assert seen["given"] == COMMAND["secret"] + "\n"
     assert seen["request"] == "User-Name = 'o\\'neil\\\\'\n" and seen["mode"] == 0o700
     assert not list(helper.state.glob(".command-*"))

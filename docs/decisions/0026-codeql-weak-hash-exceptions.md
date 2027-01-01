@@ -7,7 +7,7 @@ Status: decided by the owner on 1 January 2027
 | File | Use | Standard |
 |---|---|---|
 | `backend/agent/probe.py` | Hides the password in a request and signs the answer (MD5) | RFC 2865 |
-| | Signs a usage report (MD5) | RFC 2866 |
+| | Signs a usage report (MD5), and in the tests a command to a router | RFC 2866, RFC 5176 |
 | | Message-Authenticator, the protection against BlastRADIUS (HMAC-MD5) | RFC 3579 |
 | `backend/easyradius/radius/fr3/client.py` | CHAP (MD5) | RFC 1994 |
 | | MS-CHAPv2 (SHA-1) | RFC 2759 |
