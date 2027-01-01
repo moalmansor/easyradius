@@ -13,8 +13,8 @@ ALTER TABLE plans
   ADD COLUMN on_limit text NOT NULL DEFAULT 'block' CHECK (on_limit IN ('block','slow')),
   ADD COLUMN slow_down_kbps integer CHECK (slow_down_kbps > 0),
   ADD COLUMN slow_up_kbps integer CHECK (slow_up_kbps > 0),
-  ADD CHECK ((data_limit_bytes IS NULL) = (data_period IS NULL)),
-  ADD CHECK ((time_limit_seconds IS NULL) = (time_period IS NULL)),
+  ADD CHECK (data_limit_bytes IS NULL OR data_period IS NOT NULL),
+  ADD CHECK (time_limit_seconds IS NULL OR time_period IS NOT NULL),
   ADD CHECK (on_limit <> 'slow' OR (slow_down_kbps IS NOT NULL AND slow_up_kbps IS NOT NULL));
 
 ALTER TABLE user_overrides

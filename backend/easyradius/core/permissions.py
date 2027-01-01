@@ -7,7 +7,15 @@ RANK = {role: rank for rank, role in enumerate(ROLES)}
 
 _READ = {"dashboard.view", "users.view", "plans.view", "devices.view", "sessions.view", "reports.view"}
 _HELP = _READ | {"users.support", "vouchers.create", "tools.use", "sessions.control"}
-_ADMIN = _HELP | {"users.manage", "plans.manage", "devices.manage", "sites.manage", "audit.view", "reports.schedule", "messages.manage"}
+_ADMIN = _HELP | {
+    "users.manage",
+    "plans.manage",
+    "devices.manage",
+    "sites.manage",
+    "audit.view",
+    "reports.schedule",
+    "messages.manage",
+}
 PERMISSIONS: dict[str, set[str]] = {
     "read_only": _READ,
     "helpdesk": _HELP,

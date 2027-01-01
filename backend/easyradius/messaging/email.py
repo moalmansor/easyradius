@@ -50,24 +50,30 @@ def compose(event: str, language: str, sender: SmtpSettings, to: str, **values: 
         return i18n.text(language, "emails", f"{event}.{key}", **values)
 
     link = values.get("link")
+    return write(language, sender, to, say("subject"), say("body"), say("end"), link, say("button") if link else None)
+
+
+def write(
+    language: str, sender: SmtpSettings, to: str, subject: str, body: str, end: str = "", link: str | None = None,
+    button: str | None = None,
+) -> EmailMessage:  # fmt: skip
     message = EmailMessage()
-    message["Subject"] = say("subject")
+    message["Subject"] = " ".join(subject.split())
     message["From"] = formataddr((sender.from_name, sender.from_address))
     message["To"] = to
     message["Date"] = formatdate(localtime=False)
     message["Message-ID"] = make_msgid(domain=sender.from_address.rpartition("@")[2])
     message["Auto-Submitted"] = "auto-generated"
     message["Content-Language"] = language
-    body, end = say("body"), say("end")
     message.set_content("\n\n".join(part for part in (body, link, end) if part) + "\n")
     page = _pages.get_template("email.html.j2").render(
         language=language,
         direction="rtl" if language == "ar" else "ltr",
-        title=say("subject"),
+        title=subject,
         body=body,
         end=end,
         link=link,
-        button=say("button") if link else None,
+        button=button,
     )
     message.add_alternative(page, subtype="html")
     return message

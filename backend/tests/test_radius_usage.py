@@ -91,7 +91,9 @@ def router(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:  
         )
 
     monkeypatch.setattr(agent_actions, "run", run)
-    monkeypatch.setattr(helper, "ask", lambda action, timeout=0, **data: _agent().handle(action, json.loads(json.dumps(data))))
+    monkeypatch.setattr(
+        helper, "ask", lambda action, timeout=0, **data: _agent().handle(action, json.loads(json.dumps(data)))
+    )
     real = Router()
     yield real
     real.over = True
@@ -112,7 +114,9 @@ def work(world: World) -> list[tuple[str, str, str]]:  # noqa: F811
     for (command,) in rows("SELECT id FROM radius.device_commands WHERE status = 'pending' ORDER BY id"):
         with system_session() as db:
             commands.run_waiting(db, command)
-        found += [tuple(r) for r in rows("SELECT kind, cause, status FROM radius.device_commands WHERE id = :i", i=command)]
+        found += [
+            tuple(r) for r in rows("SELECT kind, cause, status FROM radius.device_commands WHERE id = :i", i=command)
+        ]
     return found
 
 
@@ -129,7 +133,9 @@ def report(world: World, kind: int, session: str, *values: tuple[int, bytes], ma
 
 
 def totals() -> tuple[int, int]:
-    found = rows("SELECT coalesce(sum(bytes_in + bytes_out), 0)::bigint, coalesce(sum(seconds), 0)::bigint FROM radius.usage_hourly")
+    found = rows(
+        "SELECT coalesce(sum(bytes_in + bytes_out), 0)::bigint, coalesce(sum(seconds), 0)::bigint FROM radius.usage_hourly"
+    )
     for table in ("usage_daily", "usage_totals"):
         what = "bytes_total), sum(seconds_total" if table == "usage_totals" else "bytes_in + bytes_out), sum(seconds"
         again = rows(f"SELECT sum({what}) FROM radius.{table}")
@@ -140,7 +146,9 @@ def totals() -> tuple[int, int]:
 def test_data_is_counted_exactly(world: World) -> None:  # noqa: F811
     world.person("sara", "pw-of-sara")
     start(world)
-    report(world, 3, "s1", *used(3 * GB, 5 * GB + 7, 300))  # more than 4 GB: the counter of the router has started again
+    report(
+        world, 3, "s1", *used(3 * GB, 5 * GB + 7, 300)
+    )  # more than 4 GB: the counter of the router has started again
     assert totals() == (8 * GB + 7, 300)
     report(world, 3, "s1", *used(3 * GB, 5 * GB + 7, 300))  # the same report twice
     assert totals() == (8 * GB + 7, 300)
@@ -150,7 +158,9 @@ def test_data_is_counted_exactly(world: World) -> None:  # noqa: F811
     assert totals() == (9 * GB + 1, 600)
     assert rows("SELECT closed_by, acctstoptime IS NOT NULL FROM radius.radacct") == [("router", True)]
     # The router uses the same number again for another connection.
-    force("UPDATE radius.radacct SET acctstarttime = acctstarttime - interval '1 hour', acctstoptime = acctstoptime - interval '1 hour', acctupdatetime = acctupdatetime - interval '1 hour'")
+    force(
+        "UPDATE radius.radacct SET acctstarttime = acctstarttime - interval '1 hour', acctstoptime = acctstoptime - interval '1 hour', acctupdatetime = acctupdatetime - interval '1 hour'"
+    )
     report(world, 1, "s1")
     report(world, 3, "s1", *used(10, 10, 20))
     assert rows("SELECT count(*), count(acctstoptime) FROM radius.radacct") == [(2, 1)]
@@ -181,11 +191,17 @@ def test_data_used_up_blocks(world: World, router: Router) -> None:  # noqa: F81
     assert work(world) == []  # not again within five minutes
     # The admin gives one GB more.
     start_of = "(SELECT data_starts FROM radius.allowance(:u, NULL))"
-    world.run(f"INSERT INTO app.allowance_adjustments (user_id, kind, amount, period_start) VALUES (:u, 'extra_data', {GB}, {start_of})", u=sara)
+    world.run(
+        f"INSERT INTO app.allowance_adjustments (user_id, kind, amount, period_start) VALUES (:u, 'extra_data', {GB}, {start_of})",
+        u=sara,
+    )
     assert accepted(world.login("sara", "pw-of-sara"))
     world.run("DELETE FROM app.allowance_adjustments")
     assert refused(world.login("sara", "pw-of-sara"))
-    world.run(f"INSERT INTO app.allowance_adjustments (user_id, kind, amount, period_start) VALUES (:u, 'reset_data', {10 * GB + 1}, {start_of})", u=sara)
+    world.run(
+        f"INSERT INTO app.allowance_adjustments (user_id, kind, amount, period_start) VALUES (:u, 'reset_data', {10 * GB + 1}, {start_of})",
+        u=sara,
+    )
     assert accepted(world.login("sara", "pw-of-sara"))
     world.run("DELETE FROM app.allowance_adjustments")
     world.run("INSERT INTO app.user_overrides (user_id, unlimited) VALUES (:u, '{data}')", u=sara)
@@ -254,7 +270,9 @@ def test_time_allowance(world: World, router: Router) -> None:  # noqa: F811
     assert refused(world.login("sara", "pw-of-sara"))
     assert world.reason() == "time_used_up_total"
     # A new plan begins with nothing used.
-    world.run("UPDATE app.users SET plan_id = :p", p=world.new_plan("Again", time_limit_seconds=3600, time_period="total"))
+    world.run(
+        "UPDATE app.users SET plan_id = :p", p=world.new_plan("Again", time_limit_seconds=3600, time_period="total")
+    )
     assert seconds_left(world.login("sara", "pw-of-sara")) == 3600
 
 
@@ -286,7 +304,10 @@ def test_one_code_many_people_have_own_allowances(world: World, router: Router) 
 
 def test_closed_days_and_other_hours(world: World, router: Router) -> None:  # noqa: F811
     sara = world.person("sara", "pw-of-sara")
-    world.run("INSERT INTO app.plan_hours (plan_id, weekdays, start_time, end_time) VALUES (:p, '{1,2,3,4,5,6,7}', '00:00', '00:00')", p=world.plan)
+    world.run(
+        "INSERT INTO app.plan_hours (plan_id, weekdays, start_time, end_time) VALUES (:p, '{1,2,3,4,5,6,7}', '00:00', '00:00')",
+        p=world.plan,
+    )
     start(world)
     add = (
         "INSERT INTO app.calendar_exceptions (tenant_id, name, first_day, last_day, kind, start_time, end_time, site_id, plan_id)"
@@ -297,9 +318,14 @@ def test_closed_days_and_other_hours(world: World, router: Router) -> None:  # n
     world.run("SELECT radius.check_connections()")
     assert work(world) == [("disconnect", "closed_day", "done")]
     assert refused(world.login("sara", "pw-of-sara"))
-    assert rows("SELECT reason_code, technical_detail FROM radius.login_events ORDER BY id DESC LIMIT 1")[0] == ("closed_day", "Eid")
+    assert rows("SELECT reason_code, technical_detail FROM radius.login_events ORDER BY id DESC LIMIT 1")[0] == (
+        "closed_day",
+        "Eid",
+    )
     # The most exact one wins: a rule for this site beats the one for everybody, and one for the plan beats both.
-    world.run(add, **{**none, "n": "Open here", "d": 3, "k": "other_hours", "a": "00:00", "b": "00:00", "s": world.site})
+    world.run(
+        add, **{**none, "n": "Open here", "d": 3, "k": "other_hours", "a": "00:00", "b": "00:00", "s": world.site}
+    )
     assert accepted(world.login("sara", "pw-of-sara"))
     world.run(add, **{**none, "n": "Exams", "d": 9, "k": "closed", "p": world.plan})
     assert refused(world.login("sara", "pw-of-sara"))
@@ -312,7 +338,9 @@ def test_silent_routers_and_restarts(world: World) -> None:  # noqa: F811
     world.person("sara", "pw-of-sara")
     start(world)
     report(world, 3, "s1", *used(100, 0, 60))
-    force("UPDATE radius.radacct SET acctupdatetime = now() - interval '20 minutes', acctstarttime = now() - interval '30 minutes'")
+    force(
+        "UPDATE radius.radacct SET acctupdatetime = now() - interval '20 minutes', acctstarttime = now() - interval '30 minutes'"
+    )
     world.run("SELECT radius.close_silent()")
     assert rows("SELECT closed_by FROM radius.radacct") == [("silence",)]
     report(world, 3, "s1", *used(300, 0, 1800))  # it was only the line that was down

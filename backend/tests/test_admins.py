@@ -31,7 +31,8 @@ NEEDS = {
         PUT /settings/server, GET /settings/security, PATCH /settings/security, GET /settings/providers/email,
         PUT /settings/providers/email, POST /settings/providers/email/test, GET /certificates/web,
         POST /certificates/web, GET /setup/steps, PUT /setup/steps/{step}, POST /setup/finish, POST /setup/restart,
-        PUT /checklist/{item}, PUT /settings/connections""",
+        PUT /checklist/{item}, PUT /settings/connections, GET /settings/providers/sms, PUT /settings/providers/sms,
+        DELETE /settings/providers/sms, POST /settings/providers/sms/test""",
     ADMINS: """
         GET /audit-log, POST /plans, PATCH /plans/{plan_id}, POST /plans/{plan_id}/default,
         POST /plans/{plan_id}/duplicate, POST /plans/{plan_id}/remove, POST /devices, PATCH /devices/{device_id},
@@ -41,18 +42,25 @@ NEEDS = {
         PATCH /sites/{site_id}, DELETE /sites/{site_id}, POST /users, PATCH /users/{user_id},
         PUT /users/{user_id}/overrides, POST /users/bulk, GET /users/import/template, POST /users/import,
         POST /users/import/{operation_id}/apply, POST /users/year-change, POST /users/year-change/{operation_id}/apply,
-        PUT /settings/vouchers""",
+        PUT /settings/vouchers, POST /calendar, PUT /calendar/{day_id}, DELETE /calendar/{day_id},
+        POST /calendar/read-file, POST /scheduled-reports, PUT /scheduled-reports/{report_id},
+        DELETE /scheduled-reports/{report_id}, GET /settings/messages, PUT /settings/messages, GET /message-templates,
+        PUT /message-templates, POST /message-templates/reset, POST /message-templates/preview, GET /messages""",
     HELPERS: """
         POST /users/{user_id}/reset-password, POST /users/{user_id}/extend, POST /undo/{operation},
         POST /voucher-batches, GET /voucher-batches/{batch_id}/print, POST /vouchers/cancel, POST /tools/test-login,
-        GET /devices/{device_id}/check, POST /alerts/{alert_id}/resolve""",
+        GET /devices/{device_id}/check, POST /alerts/{alert_id}/resolve, POST /sessions/{number}/disconnect,
+        POST /sessions/{number}/speed, POST /users/{user_id}/add-allowance, POST /users/{user_id}/reset-usage,
+        POST /users/{user_id}/disconnect""",
     ALL: """
         GET /health, GET /dashboard, GET /alerts, GET /search, GET /checklist, GET /users, GET /users/{user_id},
         GET /users/{user_id}/logins, GET /plans, GET /plans/templates, GET /plans/{plan_id},
         GET /plans/{plan_id}/device-support, GET /brands, GET /brands/{key}/logo, GET /sites, GET /devices,
         GET /devices/{device_id}, GET /devices/{device_id}/router-steps/server-down, GET /unknown-devices,
         GET /voucher-batches, GET /vouchers, GET /settings/vouchers, GET /settings/connections,
-        GET /settings/organization/logo""",
+        GET /settings/organization/logo, GET /calendar, GET /sessions/live, GET /sessions/history, GET /logins,
+        GET /users/{user_id}/usage, GET /users/{user_id}/devices, GET /reports/{key}, GET /reports/{key}/file,
+        GET /scheduled-reports""",
 }
 ROLES = {call.strip(): roles for roles, calls in NEEDS.items() for call in calls.split(",")}
 ID = "00000000-0000-0000-0000-000000000000"
@@ -65,7 +73,14 @@ def every_call():
 
 
 def real(path, **values):
-    values = {"session_id": "1", "key": "mikrotik", "address": "192.0.2.1", "step": "plan", "item": "test"} | values
+    values = {
+        "session_id": "1",
+        "key": "mikrotik",
+        "number": "1",
+        "address": "192.0.2.1",
+        "step": "plan",
+        "item": "test",
+    } | values
     return re.sub(r"{(\w+)}", lambda m: values.get(m[1], ID), path)
 
 
@@ -87,6 +102,7 @@ def test_roles(boss, role):
     me = one("GET", "/me")["id"]
     for call, roles in ROLES.items():
         method, path = call.split(" ")
+        path = path.replace("/reports/{key}", "/reports/usage_day")
         if role not in roles:
             answer = one.http.request(method, f"/api/v1{real(path, admin_id=me)}", json={})
             assert answer.status_code == 403, (method, path, answer.text)

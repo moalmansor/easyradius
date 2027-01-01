@@ -17,12 +17,32 @@ from starlette.exceptions import HTTPException
 from ..core import settings, system
 from ..core.db import engine, system_session
 from ..core.errors import AppError
-from . import admins, auth, devices, imports, me, overview, plans, tools, users, vouchers
+from . import (
+    admins,
+    auth,
+    calendar,
+    devices,
+    imports,
+    me,
+    messages,
+    overview,
+    plans,
+    reports,
+    sessions,
+    tools,
+    users,
+    vouchers,
+)
 from . import settings as settings_api
 from .deps import language
 
 log = logging.getLogger("easyradius.api")
 MAX_BODY = 5_000_000
+# A rule about more than one field belongs to this field.
+WHOLE = {
+    "ends_before_start": "last_day", "hours_needed": "start_time", "speed_or_normal": "down_kbps", "nothing": "bytes",
+    "weekday": "send_on", "url_needed": "url", "account_needed": "account",
+}  # fmt: skip
 HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
@@ -39,7 +59,23 @@ app = FastAPI(
     docs_url=None,  # the page of FastAPI loads programs from other websites
     redoc_url=None,
 )
-PARTS = (auth, me, admins, settings_api, overview, imports, users, plans, vouchers, devices, tools)
+PARTS = (
+    auth,
+    me,
+    admins,
+    settings_api,
+    overview,
+    imports,
+    sessions,
+    users,
+    plans,
+    calendar,
+    vouchers,
+    devices,
+    reports,
+    messages,
+    tools,
+)
 for part in PARTS:
     app.include_router(part.router, prefix="/api/v1")
 
@@ -78,6 +114,8 @@ def _invalid(request: Request, error: RequestValidationError) -> JSONResponse:
         if reason == "idle_longer_than_total":
             where, kind = ["idle_minutes"], "idle"
         kind = {"not_a_router": "router", "web_address": "web"}.get(reason, kind)
+        if reason in WHOLE:
+            where, kind = [WHOLE[reason]], {"ends_before_start": "days", "weekday": "number"}.get(reason, "needed")
         if found["type"].startswith(("greater_than", "less_than")):
             kind = "number"
         last = where[-1] if where else ""

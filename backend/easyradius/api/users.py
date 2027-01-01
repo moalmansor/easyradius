@@ -15,7 +15,7 @@ from ..core.audit import difference, record
 from ..core.errors import AppError
 from ..core.models import BulkOperation, Device, Plan, User, UserCredential, UserOverride
 from .deps import Caller, needs
-from .schemas import DevicesAtOnce, Done, Email, Kbps, Moment, Notes, Search, Shape, Text, like
+from .schemas import Bytes, DevicesAtOnce, Done, Email, Kbps, Moment, Notes, Search, Seconds, Shape, Text, like
 
 router = APIRouter(tags=["Users"])
 Viewer = Annotated[Caller, Depends(needs("users.view"), scope="function")]
@@ -51,10 +51,14 @@ class Limits(Shape):
     down_kbps: Kbps | None = None
     up_kbps: Kbps | None = None
     max_devices: DevicesAtOnce | None = None
-    unlimited: Annotated[list[Literal["speed", "devices"]], Field(max_length=2)] = Field(default_factory=list)
+    data_limit_bytes: Bytes | None = None
+    time_limit_seconds: Seconds | None = None
+    unlimited: Annotated[list[Literal["speed", "devices", "data", "time"]], Field(max_length=4)] = Field(
+        default_factory=list
+    )
 
     def empty(self) -> bool:
-        return not (self.down_kbps or self.up_kbps or self.max_devices or self.unlimited)
+        return not any(self.model_dump().values())
 
 
 class UserFields(Shape):
@@ -370,6 +374,7 @@ def change(user_id: UUID, data: UserChange, who: Manager) -> UserInfo:
     user.updated_at = datetime.now(UTC)
     people.flush_or_taken(who.db)
     access.write_user_answers(who.db, [user.id])
+    access.check_connections(who.db, [user.id])
     changes = difference(before, _seen(given) | {"plan": now_plan})
     record(who.db, who.actor, who.tenant.id, "user.changed", "user", user.id, user.username, changes)
     return show(who.db, user)
@@ -409,6 +414,7 @@ def set_limits(user_id: UUID, data: Limits, who: Manager) -> UserInfo:
         who.db.merge(UserOverride(user_id=user.id, updated_at=datetime.now(UTC), **data.model_dump()))
     who.db.flush()
     access.write_user_answers(who.db, [user.id])
+    access.check_connections(who.db, [user.id])
     changes = difference(before, data.model_dump())
     record(who.db, who.actor, who.tenant.id, "user.limits", "user", user.id, user.username, changes)
     return show(who.db, user)
@@ -426,6 +432,7 @@ def _do(who: Caller, users: list[User], data: Bulk) -> Changed:
     people.flush_or_taken(who.db)
     if data.action == "move":
         access.write_user_answers(who.db, [UUID(i) for i in before])
+    access.check_connections(who.db, [UUID(i) for i in before])
     done = people.keep(who.db, who.tenant.id, who.admin.id, data.action, before)
     name = users[0].username if len(users) == 1 else None
     changes: dict[str, Any] = {"people": {"from": None, "to": len(before)}}

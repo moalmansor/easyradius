@@ -104,6 +104,7 @@ class DeviceChange(Shape):
     site_id: UUID | None = None
     location_note: Text | None = None
     interim_seconds: Annotated[int, Field(ge=60, le=3600)] | None = None
+    coa_port: Annotated[int, Field(ge=1, le=65535)] | None = None
     public_address_ok: bool = False
 
 
@@ -131,6 +132,8 @@ class DeviceInfo(BaseModel):
     last_seen_at: datetime | None
     last_problem_at: datetime | None
     vpn_looks_like_login: bool
+    coa_port: int | None
+    usual_coa_port: int
     features: dict[str, AbilityInfo]
 
 
@@ -330,6 +333,8 @@ def show(who: Caller, d: Device, site: str | None = None) -> DeviceInfo:
         last_seen_at=d.last_seen_at,
         last_problem_at=d.last_problem_at,
         vpn_looks_like_login=special,
+        coa_port=d.coa_port,
+        usual_coa_port=definition.command_for(d.model).port,
         features=_abilities(definition, d.model, who.language),
     )
 
@@ -426,7 +431,7 @@ def change(device_id: UUID, data: DeviceChange, who: Manager) -> DeviceInfo:
             device.when_server_down = None  # another router may behave differently
         _set_brand(who, device, brand, data.model)
     for name, value in given.items():
-        if value is not None or name == "location_note":
+        if value is not None or name in ("location_note", "coa_port"):
             setattr(device, name, value)
     _save(who)
     after = {k: v for k, v in show(who, device).model_dump(mode="json").items() if k in data.model_fields_set}

@@ -112,7 +112,9 @@ def _write(db: Session, statement: object, owners: Iterable[tuple[UUID, dict[str
         for owner, parts, name in owners
         for part, (down, up) in parts.items()
         for profile, reply in replies.items()
-        for n, (attribute, value) in enumerate(brands.answers(reply, down_kbps=down, up_kbps=up, plan_name=name if part == "normal" else f"{name} slow"))
+        for n, (attribute, value) in enumerate(
+            brands.answers(reply, down_kbps=down, up_kbps=up, plan_name=name if part == "normal" else f"{name} slow")
+        )
     ]
     if rows:
         db.execute(statement, rows)  # type: ignore[call-overload]

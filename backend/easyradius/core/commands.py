@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..radius import brands
 from ..radius.interface import Commanded, CommandResult, radius_server
-from . import access
+from . import access, usage
 from .errors import AppError
 from .models import Device, DeviceCommand, Plan, User, UserOverride
 
@@ -29,7 +29,7 @@ def _who(connection: Any, command: brands.Command) -> list[tuple[str, str]]:
         "NAS-IP-Address": connection.nasipaddress,
         "Calling-Station-Id": mac.upper().replace(":", "-") if mac else None,
     }
-    found = []
+    found: list[tuple[str, str]] = []
     for name in command.identify:
         if (value := known[name]) in (None, ""):
             continue
@@ -97,7 +97,7 @@ def _send(
     how = definition.command_for(device.model)
     attributes = _who(connection, how)
     disconnect = command.kind == "disconnect"
-    if disconnect and not profile.can_disconnect or not disconnect and not profile.can_change_speed:
+    if (disconnect and not profile.can_disconnect) or (not disconnect and not profile.can_change_speed):
         return "not_supported", None
     mode = "normal"
     if not disconnect:
@@ -146,17 +146,27 @@ def run_waiting(db: Session, command_id: UUID) -> Outcome | None:
 
 
 def by_admin(
-    db: Session, admin: UUID, number: int, kind: Literal["disconnect", "change_speed"], speed: access.Speeds | None = None
+    db: Session,
+    tenant: UUID,
+    admin: UUID,
+    number: int,
+    kind: Literal["disconnect", "change_speed"],
+    speed: access.Speeds | None = None,
 ) -> tuple[DeviceCommand, Outcome]:
     """At once, while the admin waits for the result."""
     found = db.execute(
-        text("SELECT tenant_id, device_id, acctstoptime FROM radius.radacct WHERE radacctid = :id"), {"id": number}
+        text("SELECT device_id, user_id FROM radius.radacct WHERE radacctid = :id AND tenant_id = :t"),
+        {"id": number, "t": tenant},
     ).one_or_none()
     if found is None or found.device_id is None:
         raise AppError("not_found")
     down, up = speed or (None, None)
+    cause = "admin"
+    if kind == "change_speed" and speed is None:  # back to the plan, which may be the slow speed by now
+        now = usage.allowance(db, found.user_id) if found.user_id else None
+        cause = "slow" if now and now.on_limit == "slow" and now.state != "ok" else "normal"
     command = DeviceCommand(
-        tenant_id=found.tenant_id, device_id=found.device_id, radacctid=number, kind=kind, cause="admin",
+        tenant_id=tenant, device_id=found.device_id, radacctid=number, kind=kind, cause=cause,
         down_kbps=down, up_kbps=up, requested_by=admin, status="sending",
     )  # fmt: skip
     db.add(command)

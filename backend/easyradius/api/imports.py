@@ -337,6 +337,7 @@ def apply(operation_id: UUID, who: Manager) -> Imported:
     people.flush_or_taken(who.db)
     _passwords(who, [(user.id, password) for user, password, _ in made])
     access.write_user_answers(who.db, [UUID(i) for i in before])
+    access.check_connections(who.db, [UUID(i) for i in before])
     people.keep(who.db, who.tenant.id, who.admin.id, "import", before, [u.id for u, _, _ in made], into=operation)
     changes = {"new": {"from": None, "to": len(made)}, "changed": {"from": None, "to": len(before)}}
     record(who.db, who.actor, who.tenant.id, "user.import", "user", None, None, changes)
@@ -437,6 +438,7 @@ def year_apply(operation_id: UUID, data: YearApply, who: Manager) -> Imported:
         raise AppError("file_empty")
     who.db.flush()
     access.write_user_answers(who.db, [UUID(i) for i in before])
+    access.check_connections(who.db, [UUID(i) for i in before])
     people.keep(who.db, who.tenant.id, who.admin.id, "year_change", before, into=operation)
     moved = len(set(before) & set(rows))
     changes = {"moved": {"from": None, "to": moved}, "disabled": {"from": None, "to": len(before) - moved}}

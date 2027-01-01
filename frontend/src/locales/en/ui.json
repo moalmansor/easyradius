@@ -471,7 +471,10 @@
       "plan": "Plans",
       "device": "Routers",
       "voucher": "Vouchers",
-      "site": "Sites"
+      "site": "Sites",
+      "calendar": "Special days",
+      "report": "Reports",
+      "session": "Connections"
     },
     "action": {
       "login": {
@@ -502,7 +505,9 @@
         "changed": "Web page certificate changed"
       },
       "session": {
-        "ended": "Signed out on another device"
+        "ended": "Signed out on another device",
+        "disconnect": "Disconnected by an admin",
+        "speed": "Speed of a connection changed"
       },
       "setup": {
         "claimed": "First admin created",
@@ -530,7 +535,9 @@
         "limits": "Personal limits changed",
         "password_reset": "Password of a user reset",
         "undo": "Change taken back",
-        "year_change": "New school year"
+        "year_change": "New school year",
+        "add_allowance": "More data or time given",
+        "reset_usage": "Usage started again"
       },
       "plan": {
         "created": "Plan added",
@@ -563,6 +570,17 @@
       },
       "alert": {
         "resolved": "Notice closed"
+      },
+      "calendar": {
+        "created": "Special days added",
+        "changed": "Special day changed",
+        "deleted": "Special day deleted"
+      },
+      "report": {
+        "downloaded": "Report downloaded",
+        "scheduled": "Report by email added",
+        "schedule_changed": "Report by email changed",
+        "schedule_deleted": "Report by email deleted"
       }
     },
     "place": {
@@ -571,7 +589,10 @@
       "email": "Email",
       "web": "Web page certificate",
       "logo": "Logo",
-      "server": "Address of this server"
+      "server": "Address of this server",
+      "sms": "SMS",
+      "messages": "Messages to users",
+      "message_text": "Text of a message"
     },
     "value": {
       "super_admin": "Super admin",
@@ -929,6 +950,38 @@
     "unknown_error": {
       "title": "The login service could not decide",
       "fix": "Try again in a minute. If it stays like this, look at System health on the home page."
+    },
+    "data_used_up_day": {
+      "title": "The data for today is used up",
+      "fix": "Give more under the user's name with “Add 1 GB more”, or wait until tomorrow."
+    },
+    "data_used_up_week": {
+      "title": "The data for this week is used up",
+      "fix": "Give more under the user's name with “Add 1 GB more”, or wait for the next week."
+    },
+    "data_used_up_month": {
+      "title": "The data for this month is used up",
+      "fix": "Give more under the user's name with “Add 1 GB more”, or choose a bigger plan."
+    },
+    "data_used_up_total": {
+      "title": "All the data of this account is used up",
+      "fix": "Give more with “Add 1 GB more”, or give the guest a new code."
+    },
+    "time_used_up_day": {
+      "title": "The time for today is used up",
+      "fix": "It starts again tomorrow. To allow more now, open the user and choose “Add 1 hour more”."
+    },
+    "time_used_up_month": {
+      "title": "The time for this month is used up",
+      "fix": "Open the user and choose “Add 1 hour more”, or choose a bigger plan."
+    },
+    "time_used_up_total": {
+      "title": "All the time of this account is used up",
+      "fix": "Open the user and choose “Add 1 hour more”, or give the guest a new code."
+    },
+    "closed_day": {
+      "title": "Closed today",
+      "fix": "This is a special day on the Plans page. Change it there if people should connect."
     }
   },
   "import": {
