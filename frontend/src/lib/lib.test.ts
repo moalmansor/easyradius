@@ -41,6 +41,10 @@ test("numbers, sizes and dates follow language, digits and time zone", () => {
   const western = makeFormat("ar", "western", "Asia/Baghdad");
   const arabic = makeFormat("ar", "arabic", "Asia/Baghdad");
   expect(en.dateTime("2026-05-01T22:30:00Z")).toMatch(/May 2, 2026/); // already tomorrow in Baghdad
+  const evening = Date.parse("2026-05-01T18:05:00Z");
+  expect(en.timeOf(evening)).toMatch(/^9:05\sPM$/); // the time in Baghdad, without the date
+  expect(western.timeOf(evening)).toMatch(/^9:05\sم$/);
+  expect(arabic.timeOf(evening)).toMatch(/^٩:٠٥\sم$/);
   expect(western.number(1234)).toMatch(/1.?234/);
   expect(arabic.number(12)).toBe("١٢");
   expect(plain(en.bytes(1_000_000_000))).toBe("1 GB"); // 1 GB = 1000 MB

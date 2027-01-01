@@ -39,6 +39,7 @@ export function makeFormat(language: string, digits: string, timeZone: string) {
   const locale = language === "ar" ? `ar-u-nu-${digits === "arabic" ? "arab" : "latn"}` : "en-u-nu-latn";
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone });
   const times = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone });
+  const hours = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone });
   const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const clock = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
   const weekdays = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
@@ -46,6 +47,8 @@ export function makeFormat(language: string, digits: string, timeZone: string) {
   return {
     date: (value: string) => dates.format(new Date(value)),
     dateTime: (value: string) => times.format(new Date(value)),
+    /** Only the time of day of a moment that is near. */
+    timeOf: (value: number) => hours.format(new Date(value)),
     number: (value: number) => numbers.format(value),
     time: (value: string) => clock.format(new Date(`2026-01-01T${value}Z`)),
     weekday: (value: number) => weekdays.format(new Date(Date.UTC(2026, 0, 4 + value))), // 1 is Monday

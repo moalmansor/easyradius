@@ -3,5 +3,16 @@ updates:
   - { package-ecosystem: uv, directory: /backend, schedule: { interval: weekly }, groups: { python: { patterns: ["*"] } } }
   - { package-ecosystem: npm, directory: /frontend, schedule: { interval: weekly }, groups: { web: { patterns: ["*"] } } }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly }, groups: { actions: { patterns: ["*"] } } }
-  - { package-ecosystem: docker, directory: /packaging/docker, schedule: { interval: weekly } }
-  - { package-ecosystem: docker-compose, directory: /, schedule: { interval: weekly } }
+  # Not offered until https://github.com/moalmansor/easyradius/issues/137 is done. Updates of 18.x still come.
+  # Ubuntu: the FreeRADIUS packages inside that container are built for 24.04, so both must change together.
+  - package-ecosystem: docker
+    directory: /packaging/docker
+    schedule: { interval: weekly }
+    ignore:
+      - { dependency-name: postgres, versions: [">= 19"] }
+      - { dependency-name: ubuntu, versions: ["> 24.04"] }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      - { dependency-name: postgres, versions: [">= 19"] }

@@ -1202,7 +1202,7 @@
     "hidden": "The setup instructions are hidden",
     "hiddenText": "They contain the password of this router. Type your own password once, and you see router passwords for 15 minutes.",
     "show": "Show the instructions",
-    "until": "This page hides the router's password at this time: {{when}}"
+    "until": "The router's password will be hidden at {{when}}"
   },
   "check": {
     "title": "Check device",

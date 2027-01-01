@@ -621,7 +621,7 @@ export function Instructions({ device }: { device: Device }) {
         <Card title={t("guide.title", { brand: isolate(guide.data.brand) })}>
           <GuideSteps section={first} />
           <p className="mt-4 text-sm text-muted">
-            {t("guide.until", { when: isolate(format.dateTime(new Date(guide.data.end).toISOString())) })}
+            {t("guide.until", { when: isolate(format.timeOf(guide.data.end)) })}
           </p>
         </Card>
       )}

@@ -42,4 +42,4 @@ No real router took part. Each brand file says where its values come from, and t
 
 ## PostgreSQL stays on 18
 
-Decided by the owner on 1 January 2027: PostgreSQL 19 is not used before servers that are already installed have a tested upgrade path. Version 19 can't open the data of version 18, and our checks start with an empty database, so they don't show the problem. The plan is [issue 137](https://github.com/moalmansor/easyradius/issues/137), proposed for Phase 6.
+Decided by the owner on 1 January 2027: PostgreSQL 19 is not used before servers that are already installed have a tested upgrade path. Version 19 can't open the data of version 18, and our checks start with an empty database, so they don't show the problem. The plan is [issue 137](https://github.com/moalmansor/easyradius/issues/137), proposed for Phase 6. Until then Dependabot does not offer PostgreSQL 19, nor a newer Ubuntu for the ARM64 container of FreeRADIUS, whose packages are built for 24.04 ([dependabot.yml](../../.github/dependabot.yml)).

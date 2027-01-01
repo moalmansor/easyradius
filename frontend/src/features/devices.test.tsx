@@ -74,6 +74,9 @@ test("router passwords: asked once, visible for 15 minutes, then hidden", async 
   await wait(50);
   await typePassword();
   expect(document.body.innerHTML).toContain(PASSWORD);
+  expect(
+    screen.getByText(/^The router's password will be hidden at \W?\d+:\d\d\s[AP]M\W?$/),
+  ).toBeInTheDocument();
   await wait(14 * 60_000);
   expect(document.body.innerHTML).toContain(PASSWORD);
 
