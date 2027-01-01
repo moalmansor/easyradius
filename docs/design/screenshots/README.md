@@ -1,6 +1,6 @@
 # Screenshots
 
-Made by the browser tests from the real system. Each page appears in English and Arabic, light and dark, on a computer and a phone. The newest ones of every change are in the artifact `screenshots` of the [checks](https://github.com/moalmansor/easyradius/actions/workflows/ci.yml).
+Made by the browser tests from the real system. Each page appears in English and Arabic, light and dark, on a computer and a phone. The newest ones of every change are in the artifact `screenshots-amd64` of the [checks](https://github.com/moalmansor/easyradius/actions/workflows/ci.yml).
 
 ## First visit
 

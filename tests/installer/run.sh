@@ -147,6 +147,15 @@ again() {
 	after=$(sha256sum /etc/easyradius/{app.env,owner.env,master.key,web/Caddyfile}; fact "SELECT id FROM app.tenants")
 	ok "keys, passwords and data are the same" test "$before" = "$after"
 	works
+	title "Many restarts"
+	restarts() {
+		for _ in $(seq 20); do
+			systemctl reset-failed easyradius-api # systemd limits quick restarts
+			systemctl restart easyradius-api
+			[ "$(stat -c %G /run/easyradius)" = caddy ] || return 1
+		done
+	}
+	ok "the web server can always reach the application" restarts
 	title "Repairing a damaged installation"
 	systemctl stop freeradius easyradius-api
 	rm -rf /opt/easyradius/current/web /etc/easyradius/radius/active /etc/systemd/system/easyradius-api.service

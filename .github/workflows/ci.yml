@@ -85,25 +85,35 @@ jobs:
     uses: ./.github/workflows/build.yml
 
   browser:
-    name: Browser tests (English and Arabic) and logins, with Docker
+    name: Docker${{ matrix.arch == 'amd64' && ', browsers in English and Arabic' || '' }} (${{ matrix.arch }})
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - uses: actions/download-artifact@v8
-        with: { name: files-amd64, path: files }
+        with: { pattern: "files-${{ matrix.arch }}*", path: files, merge-multiple: true }
       - name: Start a new server with Docker
         run: |
           mkdir -p out/bundle && tar -C out/bundle -xzf files/easyradius-*.tar.gz
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            mkdir out/debs && tar -C out/debs -xf files/freeradius-*-noble-arm64.tar
+            docker build -q -t freeradius-arm64 -f packaging/docker/freeradius-arm64.Dockerfile out/debs
+            export RADIUS_BASE=freeradius-arm64
+          fi
           packaging/docker/build.sh dev
           printf 'SERVER_ADDRESS=127.0.0.1\nER_VERSION=dev\n' > .env
           docker compose up -d --wait --wait-timeout 180 api worker proxy radius || { docker compose logs --tail 80; exit 1; }
       - run: docker compose exec -T api easyradius status
       - name: Browser tests
+        if: matrix.arch == 'amd64'
         working-directory: frontend
         env:
           ER_SCREENSHOTS: ${{ github.workspace }}/screenshots
@@ -119,7 +129,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.arch }}
+          if-no-files-found: ignore
           path: |
             screenshots/
             frontend/playwright-report/

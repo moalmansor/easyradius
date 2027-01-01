@@ -5,6 +5,8 @@ After=network-online.target postgresql.service easyradius-agent.service
 Wants=network-online.target
 
 [Service]
+# "exec": ExecStartPost must come after systemd has prepared the folder for the program, not at the same time.
+Type=exec
 User=easyradius
 Group=easyradius
 EnvironmentFile=/etc/easyradius/app.env
