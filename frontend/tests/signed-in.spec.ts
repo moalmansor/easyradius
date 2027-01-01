@@ -19,7 +19,8 @@ for (const [name, path] of Object.entries(PAGES))
   test(`page: ${name}`, async ({ page, t, good }) => {
     await page.goto(path);
     await expect(page.locator("#main h1")).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    await expect(page.locator("#main .animate-pulse")).toHaveCount(0); // everything is loaded …
+    await expect(page.getByRole("button", { name: t.common.tryAgain })).toHaveCount(0); // … without a problem
     if (name === "home") await expect(page.getByText(t.health.logins.ok)).toBeVisible({ timeout: 70_000 });
     await good(name);
     await page.getByRole("button", { name: t.common.pageHelp }).click();
