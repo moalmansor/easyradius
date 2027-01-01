@@ -11,10 +11,10 @@ from collections.abc import Callable
 from importlib.metadata import version
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 
 from . import backup
-from .core import audit, configure, crypto, health, passwords, settings, system, webcert
+from .core import audit, configure, crypto, health, helper, passwords, settings, system, webcert
 from .core.config import config
 from .core.db import engine, system_session
 from .core.errors import AppError
@@ -162,6 +162,7 @@ def restore(args: argparse.Namespace) -> int:
         try:
             backup.put_back(work)
             migrate(args)
+            _count_on(helper.ask("service_status").get("active_config"))
         finally:
             _services("start")
     crypto._master_key.cache_clear()
@@ -171,6 +172,18 @@ def restore(args: argparse.Namespace) -> int:
     _report(applied)
     print("The backup is restored.")
     return 0
+
+
+def _count_on(active: str | None) -> None:
+    """The backup knows fewer configuration versions than this server has used. Their numbers must not come again."""
+    from sqlalchemy import create_engine
+
+    sequence = "pg_get_serial_sequence('app.config_versions', 'id')"
+    highest = "(SELECT coalesce(max(id), 0) FROM app.config_versions)"
+    with create_engine(config().owner_database_url).begin() as connection:
+        connection.execute(
+            text(f"SELECT setval({sequence}, greatest({highest}, :active, 1))"), {"active": int(active or 0)}
+        )
 
 
 def _services(action: str) -> None:
