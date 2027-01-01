@@ -15,6 +15,9 @@ reply:
     - { attribute: Maximum-Data-Rate-Upstream, value: "{min(up_bps, 4294967295)}" }
     - { attribute: Maximum-Data-Rate-Downstream, value: "{min(down_bps, 4294967295)}" }
     - { attribute: Filter-Id, value: "{plan_name}" }
+command:
+  port: 1700
+  identify: [Calling-Station-Id, Acct-Session-Id]
 evidence:
   - { about: speed_limit, source: "https://documentation.meraki.com/General_Administration/Cross-Platform_Content/Configuring_RADIUS_Authentication_with_a_Sign-on_Splash_Page" }
   - { about: speed_limit, source: "https://documentation.meraki.com/MR/Group_Policies_and_Block_Lists/Using_RADIUS_Attributes_to_Apply_Group_Policies" }

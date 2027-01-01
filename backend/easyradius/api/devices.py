@@ -310,7 +310,7 @@ def _status(d: Device) -> Literal["online", "quiet", "never", "password_wrong", 
 def show(who: Caller, d: Device, site: str | None = None) -> DeviceInfo:
     definition = access.brand_of(who.db, d.brand_key).definition
     model = definition.model(d.model)
-    special = definition.profiles()[d.profile][1].vpn_looks_like_login
+    special = definition.profiles()[d.profile].router_login.vpn_looks_like_login
     return DeviceInfo(
         id=d.id,
         brand=d.brand_key,

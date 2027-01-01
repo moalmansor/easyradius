@@ -1,0 +1,13 @@
+# Stops a sign-in when the allowance is used up. The limits come from radius.precheck, the usage from radius.counter.
+{% for kind in ("data", "time") %}
+sqlcounter {{ kind }}_allowance {
+	sql_module_instance = sql
+	dialect = "postgresql"
+	counter_name = ER-{{ kind | title }}-Used
+	check_name = ER-{{ kind | title }}-Limit
+	reply_name = ER-{{ kind | title }}-Left
+	key = User-Name
+	reset = never
+	query = "SELECT radius.counter('%{Client-Shortname}', '%{NAS-Identifier}', '%{User-Name}', '%{Calling-Station-Id}', '{{ kind }}')"
+}
+{% endfor %}

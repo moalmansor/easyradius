@@ -13,5 +13,8 @@ reply:
   speed_limit:
     - { attribute: Huawei-Input-Average-Rate, value: "{min(up_bps, 4294967295)}" }
     - { attribute: Huawei-Output-Average-Rate, value: "{min(down_bps, 4294967295)}" }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: speed_limit, source: "https://lists.freeradius.org/pipermail/freeradius-users/2020-June/098250.html" }

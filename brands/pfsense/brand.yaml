@@ -13,6 +13,8 @@ reply:
   speed_limit:
     - { attribute: pfSense-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
     - { attribute: pfSense-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+  data_limit:   # only up to 4 GB
+    - { attribute: pfSense-Max-Total-Octets, value: "{data_left}", max: 4294967295 }
 models:
   - key: pfsense
     name: "pfSense"

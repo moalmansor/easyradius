@@ -69,7 +69,9 @@ def clean(server: Path) -> Iterator[None]:
         )
         db.execute(
             "TRUNCATE app.users, app.plans, app.devices, app.unknown_devices, app.voucher_batches, app.alerts,"
-            " app.bulk_operations, app.setup_progress, radius.login_events, radius.radacct CASCADE"
+            " app.bulk_operations, app.setup_progress, radius.login_events, radius.radacct,"
+            " radius.radacct_archive, radius.usage_hourly, radius.usage_daily, radius.usage_totals, app.calendar_exceptions,"
+            " app.scheduled_reports, app.message_templates CASCADE"
         )
         db.execute("DELETE FROM app.files")
         db.execute("DELETE FROM app.tenants WHERE slug <> 'main'")

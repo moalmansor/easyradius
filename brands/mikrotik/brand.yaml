@@ -12,6 +12,12 @@ features:   # yes = the vendor describes it, partial = with limits, no = not pos
 reply:
   speed_limit:
     - { attribute: Mikrotik-Rate-Limit, value: "{up_kbps}k/{down_kbps}k" }
+  data_limit:   # the router itself stops when this much is used
+    - { attribute: Mikrotik-Total-Limit, value: "{data_left % 4294967296}" }
+    - { attribute: Mikrotik-Total-Limit-Gigawords, value: "{data_left // 4294967296}" }
+command:   # where the router listens, and how it recognizes the connection
+  port: 3799
+  identify: [User-Name, Acct-Session-Id, Framed-IP-Address]
 models:
   - key: routeros7
     name: "RouterOS 7"

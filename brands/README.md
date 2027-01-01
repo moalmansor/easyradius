@@ -26,6 +26,20 @@ reply:
 
 Inside `{ }` you can use `down_kbps`, `up_kbps`, `down_bps`, `up_bps` and `plan_name`, whole numbers, `+ - * // %` and `min()`. An entry is left out when the plan has no such limit. Attributes that give rights on the router are refused.
 
+When a plan slows people down after their allowance, the same lines are used with the slow speed, and `plan_name` gets the word `slow` at its end: a group `Staff slow` must then exist on the router.
+
+`data_limit` tells the router how much data is left, so that it stops at the exact byte. Its values are `{data_left}`, `{data_left % 4294967296}` and `{data_left // 4294967296}`. `max` leaves the entry out when more is left than the router can count.
+
+## How a connection is ended
+
+```yaml
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
+```
+
+The port on which the router listens for “Disconnect” and “Change speed now”, and how it recognizes the connection. Possible are `User-Name`, `Acct-Session-Id`, `Framed-IP-Address`, `Calling-Station-Id` and `NAS-IP-Address`. The new speed is sent with the lines of `speed_limit`.
+
 Two kinds of devices of one brand that want different answers are written under `models`; `pfsense` is an example.
 
 ## Be honest in `features`

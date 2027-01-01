@@ -31,12 +31,12 @@ from .models import (
 log = logging.getLogger("easyradius.access")
 LOCK = 7_237_002
 PLAN_ITEMS = text(
-    "INSERT INTO app.plan_reply_items (plan_id, profile, position, attribute, value)"
-    " VALUES (:owner, :profile, :position, :attribute, :value)"
+    "INSERT INTO app.plan_reply_items (plan_id, profile, part, position, attribute, value)"
+    " VALUES (:owner, :profile, :part, :position, :attribute, :value)"
 )
 USER_ITEMS = text(
-    "INSERT INTO app.user_reply_items (user_id, profile, position, attribute, value)"
-    " VALUES (:owner, :profile, :position, :attribute, :value)"
+    "INSERT INTO app.user_reply_items (user_id, profile, part, position, attribute, value)"
+    " VALUES (:owner, :profile, :part, :position, :attribute, :value)"
 )
 
 
@@ -61,9 +61,12 @@ def load_brands(db: Session) -> list[str]:
         row.definition = brand.model_dump(mode="json", by_alias=True)
         row.checksum, row.source, row.loaded_at = bytes.fromhex(brand.checksum), brand.source, datetime.now(UTC)
         db.flush()
-        for name, (_reply, router_login) in definition.profiles().items():
+        for name, found_profile in definition.profiles().items():
             profile = profiles.get(name) or BrandProfile(key=name, brand_key=key)
-            profile.vpn_looks_like_login = router_login.vpn_looks_like_login
+            profile.vpn_looks_like_login = found_profile.router_login.vpn_looks_like_login
+            profile.can_disconnect = found_profile.can_disconnect
+            profile.can_change_speed = found_profile.can_change_speed
+            profile.data_limit = [i.model_dump() for i in found_profile.reply.data_limit]
             db.merge(profile)
     db.flush()
     # A brand whose folder is gone stays while a router uses it.
@@ -98,35 +101,51 @@ def all_brands(db: Session) -> list[brands.Brand]:
 
 
 # ---------------------------------------------------------------- answers for the routers
-def _write(
-    db: Session, statement: object, owners: Iterable[tuple[UUID, int | None, int | None, str]]
-) -> None:  # fmt: skip
-    replies = {name: reply for brand in all_brands(db) for name, (reply, _) in brand.definition.profiles().items()}
+Speeds = tuple[int | None, int | None]
+
+
+def _write(db: Session, statement: object, owners: Iterable[tuple[UUID, dict[str, Speeds], str]]) -> None:
+    """For each owner the normal answer, and the slow one when the plan slows down."""
+    replies = {name: found.reply for brand in all_brands(db) for name, found in brand.definition.profiles().items()}
     rows = [
-        {"owner": owner, "profile": profile, "position": position, "attribute": attribute, "value": value}
-        for owner, down, up, name in owners
+        {"owner": owner, "profile": profile, "part": part, "position": n, "attribute": attribute, "value": value}
+        for owner, parts, name in owners
+        for part, (down, up) in parts.items()
         for profile, reply in replies.items()
-        for position, (attribute, value) in enumerate(brands.answers(reply, down_kbps=down, up_kbps=up, plan_name=name))
+        for n, (attribute, value) in enumerate(brands.answers(reply, down_kbps=down, up_kbps=up, plan_name=name if part == "normal" else f"{name} slow"))
     ]
     if rows:
         db.execute(statement, rows)  # type: ignore[call-overload]
+
+
+def _parts(plan: Plan | None, own: UserOverride | None) -> dict[str, Speeds]:
+    parts = {"normal": speeds(plan, own)}
+    if plan and plan.on_limit == "slow":
+        parts["slow"] = slow_speeds(plan, own)
+    return parts
 
 
 def write_plan_answers(db: Session, plan: Plan) -> None:
     """In the same transaction as the change of the plan. Also for its members with limits of their own."""
     db.flush()
     db.execute(text("DELETE FROM app.plan_reply_items WHERE plan_id = :p"), {"p": plan.id})
-    _write(db, PLAN_ITEMS, [(plan.id, plan.down_kbps, plan.up_kbps, plan.name)])
+    _write(db, PLAN_ITEMS, [(plan.id, _parts(plan, None), plan.name)])
     members = select(UserOverride.user_id).join(User, User.id == UserOverride.user_id).where(User.plan_id == plan.id)
     write_user_answers(db, list(db.scalars(members)))
 
 
-def speeds(plan: Plan | None, own: UserOverride | None) -> tuple[int | None, int | None]:
+def speeds(plan: Plan | None, own: UserOverride | None) -> Speeds:
     if own and "speed" in own.unlimited:
         return None, None
     down = (own.down_kbps if own else None) or (plan.down_kbps if plan else None)
     up = (own.up_kbps if own else None) or (plan.up_kbps if plan else None)
     return down, up
+
+
+def slow_speeds(plan: Plan, own: UserOverride | None) -> Speeds:
+    """After the allowance is used up. Never faster than the normal speed."""
+    down, up = speeds(plan, own)
+    return min(v for v in (plan.slow_down_kbps, down) if v), min(v for v in (plan.slow_up_kbps, up) if v)
 
 
 def write_user_answers(db: Session, users: list[UUID]) -> None:
@@ -141,7 +160,7 @@ def write_user_answers(db: Session, users: list[UUID]) -> None:
         .outerjoin(Plan, Plan.id == User.plan_id)
         .where(UserOverride.user_id.in_(users))
     )
-    _write(db, USER_ITEMS, [(own.user_id, *speeds(p, own), p.name if p else "-") for own, p in db.execute(query)])
+    _write(db, USER_ITEMS, [(own.user_id, _parts(p, own), p.name if p else "-") for own, p in db.execute(query)])
 
 
 # ---------------------------------------------------------------- routers
@@ -250,6 +269,13 @@ def give_plan(user: User, plan: Plan | None, now: datetime) -> None:
     user.plan_id = plan.id if plan else None
     if plan and plan.valid_for_seconds and (plan.valid_from == "creation" or user.first_login_at):
         user.expires_at = now + timedelta(seconds=plan.valid_for_seconds)
+
+
+def check_connections(db: Session, people: list[UUID]) -> None:
+    """After a change: ends connections that are not allowed any more, and fits the speed to the allowance."""
+    if people:
+        db.flush()
+        db.execute(text("SELECT radius.check_connections(:p)"), {"p": people})
 
 
 # ---------------------------------------------------------------- every night

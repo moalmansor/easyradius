@@ -7,6 +7,7 @@ import re
 import shutil
 import socket
 import ssl
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -38,6 +39,11 @@ client "{name}" {{
 """
 
 
+_ATTRIBUTE = re.compile(r"^[A-Za-z][A-Za-z0-9-]{1,80}\Z")
+_ANSWER = re.compile(r"^Received (Disconnect|CoA)-(ACK|NAK) ", re.MULTILINE)
+_CAUSE = re.compile(r"^\s*Error-Cause = (\S+)\s*$", re.MULTILINE)
+
+
 class Refused(Exception):
     """The request is not acceptable. The message is technical, not a secret."""
 
@@ -55,6 +61,7 @@ class Actions:
         self.table: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
             "config_apply": self.config_apply,
             "config_test": self.config_test,
+            "device_command": self.device_command,
             "devices_sync": self.devices_sync,
             "device_problems": self.device_problems,
             "service_status": self.service_status,
@@ -239,6 +246,39 @@ class Actions:
                 shutil.rmtree(self.radius / str(old), ignore_errors=True)
 
     # ------------------------------------------------------------ services
+    # ------------------------------------------------------------ disconnect, and change speed now
+    def device_command(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Sends one RFC 5176 request to a router and tells what it said. `radclient` knows the words of all brands."""
+        address, port, secret = _address(data.get("address")), data.get("port"), data.get("secret")
+        kind, attributes = data.get("kind"), data.get("attributes")
+        if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+            raise Refused("port must be a number")
+        if not isinstance(secret, str) or not _SECRET.match(secret) or kind not in ("disconnect", "coa"):
+            raise Refused("the secret or the kind is not allowed")
+        if not isinstance(attributes, list) or not 0 < len(attributes) <= 40:
+            raise Refused("attributes must be a list")
+        lines = []
+        for item in attributes:
+            if not isinstance(item, list) or len(item) != 2 or not all(isinstance(v, str) for v in item):
+                raise Refused("an attribute is not a name and a value")
+            name, value = item
+            if not _ATTRIBUTE.match(name) or len(value.encode()) > 250 or not value.isprintable():
+                raise Refused("an attribute is not allowed")
+            lines.append(f"{name} = '" + value.replace("\\", "\\\\").replace("'", "\\'") + "'")
+        target = f"[{address}]:{port}" if address.version == 6 else f"{address}:{port}"
+        # Files that only this helper can read: a secret on the command line would be visible to every program.
+        with tempfile.TemporaryDirectory(dir=self.state, prefix=".command-") as folder:
+            (Path(folder) / "secret").write_text(f"{secret}\n", encoding="utf-8")
+            (Path(folder) / "request").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            files = ("-S", f"{folder}/secret", "-f", f"{folder}/request")
+            output = run("radclient", "-x", "-r", "3", "-t", "2", *files, target, kind).stdout
+        answer = _ANSWER.search(output)
+        if answer is None:
+            sent = re.search(r"^Sent (Disconnect|CoA)-Request ", output, re.MULTILINE)
+            return {"result": "no_answer" if sent else "failed", "cause": None if sent else output[-300:]}
+        cause = _CAUSE.search(output)
+        return {"result": "done" if answer[2] == "ACK" else "refused", "cause": cause[1] if cause else None}
+
     def service_status(self, _data: dict[str, Any]) -> dict[str, Any]:
         first = run("freeradius", "-v").stdout.split("\n", 1)[0]
         found = re.search(r"Version (\d+\.\d+\.\d+)", first)

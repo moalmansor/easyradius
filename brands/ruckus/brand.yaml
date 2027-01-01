@@ -13,5 +13,8 @@ reply:
   speed_limit:
     - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
     - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: speed_limit, source: "https://community.ruckuswireless.com/t5/Access-Points-Indoor-and-Outdoor/Rate-Limiting-via-Radius/td-p/20639" }

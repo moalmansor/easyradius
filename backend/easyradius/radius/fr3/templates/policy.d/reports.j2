@@ -1,0 +1,15 @@
+{% raw %}
+# Writes down what a router reports about a connection. The result is in &control:Tmp-String-0; empty = not saved.
+save_report {
+	update control {
+		&Tmp-String-0 := "%{sql:SELECT radius.account('%{ER-Client}', '%{%{Packet-Src-IP-Address}:-%{Packet-Src-IPv6-Address}}', '%{Acct-Status-Type}', '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{User-Name}', '%{Calling-Station-Id}', '%{Class}', '%{NAS-Port-Type}', '%{Called-Station-Id}', '%{%{Framed-IP-Address}:-%{Framed-IPv6-Address}}', %{%{integer:Acct-Session-Time}:-0}, (%{%{integer:Acct-Input-Gigawords}:-0}::bigint << 32) + %{%{integer:Acct-Input-Octets}:-0}, (%{%{integer:Acct-Output-Gigawords}:-0}::bigint << 32) + %{%{integer:Acct-Output-Octets}:-0}, '%{Acct-Terminate-Cause}', %{%{integer:Acct-Delay-Time}:-0})}"
+	}
+}
+
+# One name per connection, whatever number the router gives it.
+name_the_connection {
+	update request {
+		&Acct-Unique-Session-Id := "%{md5:%{ER-Client}|%{User-Name}|%{Acct-Session-Id}|%{NAS-Port}}"
+	}
+}
+{% endraw %}

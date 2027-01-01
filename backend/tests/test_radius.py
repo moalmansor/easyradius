@@ -65,6 +65,7 @@ def radius(server: Path) -> Iterator[str]:
     agent = _agent()
     agent._device_folders()
     agent._build(agent.radius / "1", files)
+    (STATE / "reports").mkdir(exist_ok=True)
     name = f"er-test-radius-{os.getpid()}"
     subprocess.run(
         [
@@ -75,9 +76,11 @@ def radius(server: Path) -> Iterator[str]:
                 "--name",
                 name,
                 "--network",
-                "host",
+                os.environ.get("ER_TEST_NETWORK", "host"),
                 "-v",
                 f"{STATE}:{STATE}:ro",
+                "-v",
+                f"{STATE}/reports:/var/log/freeradius/radacct",
                 IMAGE,
                 "freeradius",
             ),
@@ -455,14 +458,14 @@ def test_a_broken_database_is_silence_and_not_a_refusal(world: World) -> None:
     broken = {
         "precheck": "text, text, text, text, text, text",
         "authorize": "text, text, text, text, text",
-        "account": "text, inet, text, text, text, text, text, text, text, text, text, bigint, bigint, bigint, text",
+        "account": "text, inet, text, text, text, text, text, text, text, text, text, bigint, bigint, bigint, text, bigint",
     }
     for name, kinds in broken.items():
         with psycopg.connect(config().owner_database_url.replace("+psycopg", ""), autocommit=True) as db:
             db.execute(f"ALTER FUNCTION radius.{name}({kinds}) RENAME TO away")
             try:
-                if name == "account":  # no answer, so the router keeps the report and sends it again
-                    assert world.account(1, "one") == 0
+                if name == "account":  # kept on the disk, and saved when the database is back
+                    assert world.account(1, "one") == 5
                 else:
                     assert world.login("sara", "pw-of-sara") is None
             finally:

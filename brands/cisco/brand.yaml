@@ -13,5 +13,8 @@ reply:
   speed_limit:
     - { attribute: Airespace-Data-Bandwidth-Average-Contract, value: "{down_kbps}" }
     - { attribute: Airespace-Data-Bandwidth-Average-Contract-Upstream, value: "{up_kbps}" }
+command:
+  port: 1700
+  identify: [Calling-Station-Id, Acct-Session-Id]
 evidence:
   - { about: speed_limit, source: "https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/215441-configure-qos-rate-limiting-on-catalyst.html" }

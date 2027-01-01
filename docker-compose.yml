@@ -75,6 +75,7 @@ services:
     volumes:
       - config:/etc/easyradius
       - helper:/run/easyradius-agent
+      - reports:/var/log/freeradius/radacct   # reports of the routers that wait while the database is away
     ports:
       - "1812:1812/udp"
       - "1813:1813/udp"
@@ -136,4 +137,5 @@ volumes:
   database:
   database-password:
   helper:
+  reports:
   certificates:

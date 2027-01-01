@@ -1,6 +1,6 @@
 """Tables. The reference is docs/data-model.sql; the migrations create them."""
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any
 from uuid import UUID
@@ -186,6 +186,7 @@ class Message(Base):
     __tablename__ = "messages"
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
     tenant_id: Mapped[UUID | None]
+    user_id: Mapped[UUID | None]
     event: Mapped[str]
     channel: Mapped[str]
     recipient: Mapped[str]
@@ -226,6 +227,16 @@ class Plan(Base):
     down_kbps: Mapped[int | None]
     up_kbps: Mapped[int | None]
     max_devices: Mapped[int | None]
+    data_limit_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    data_period: Mapped[str | None]
+    time_limit_seconds: Mapped[int | None] = mapped_column(BigInteger)
+    time_period: Mapped[str | None]
+    reset_day: Mapped[int] = mapped_column(SmallInteger, server_default=text("1"))
+    reset_weekday: Mapped[int] = mapped_column(SmallInteger, server_default=text("1"))
+    reset_hour: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    on_limit: Mapped[str] = mapped_column(server_default=text("'block'"))
+    slow_down_kbps: Mapped[int | None]
+    slow_up_kbps: Mapped[int | None]
     valid_for_seconds: Mapped[int | None] = mapped_column(BigInteger)
     valid_from: Mapped[str] = mapped_column(server_default=text("'first_login'"))
     archived_at: Mapped[datetime | None]
@@ -259,6 +270,9 @@ class BrandProfile(Base):
     key: Mapped[str] = mapped_column(primary_key=True)
     brand_key: Mapped[str] = mapped_column(ForeignKey("app.brands.key"))
     vpn_looks_like_login: Mapped[bool]
+    can_disconnect: Mapped[bool]
+    can_change_speed: Mapped[bool]
+    data_limit: Mapped[list[Json]] = mapped_column(JSONB)
 
 
 class Device(Base):
@@ -277,6 +291,7 @@ class Device(Base):
     allow_older: Mapped[bool] = mapped_column(server_default=text("false"))
     allow_older_confirmed_by: Mapped[UUID | None]
     interim_seconds: Mapped[int] = mapped_column(server_default=text("300"))
+    coa_port: Mapped[int | None]
     when_server_down: Mapped[str | None]
     enabled: Mapped[bool] = mapped_column(server_default=text("true"))
     last_seen_at: Mapped[datetime | None]
@@ -341,6 +356,8 @@ class UserOverride(Base):
     down_kbps: Mapped[int | None]
     up_kbps: Mapped[int | None]
     max_devices: Mapped[int | None]
+    data_limit_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    time_limit_seconds: Mapped[int | None] = mapped_column(BigInteger)
     unlimited: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     updated_at: Mapped[datetime] = mapped_column(server_default=_NOW)
 
@@ -418,3 +435,79 @@ class StoredFile(Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[bytes]
     content: Mapped[bytes]
+
+
+class CalendarException(Base):
+    __tablename__ = "calendar_exceptions"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    site_id: Mapped[UUID | None]
+    plan_id: Mapped[UUID | None]
+    name: Mapped[str]
+    first_day: Mapped[date]
+    last_day: Mapped[date]
+    kind: Mapped[str]
+    start_time: Mapped[time | None]
+    end_time: Mapped[time | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class AllowanceAdjustment(Base):
+    __tablename__ = "allowance_adjustments"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    user_id: Mapped[UUID]
+    kind: Mapped[str]
+    amount: Mapped[int] = mapped_column(BigInteger)
+    period_start: Mapped[datetime]
+    created_by: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class DeviceCommand(Base):
+    __tablename__ = "device_commands"
+    __table_args__ = {"schema": "radius"}  # noqa: RUF012
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    device_id: Mapped[UUID]
+    radacctid: Mapped[int] = mapped_column(BigInteger)
+    kind: Mapped[str]
+    cause: Mapped[str]
+    down_kbps: Mapped[int | None]
+    up_kbps: Mapped[int | None]
+    requested_by: Mapped[UUID | None]
+    status: Mapped[str] = mapped_column(server_default=text("'pending'"))
+    error_cause: Mapped[str | None]
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    finished_at: Mapped[datetime | None]
+
+
+class MessageTemplate(Base):
+    __tablename__ = "message_templates"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    event: Mapped[str]
+    channel: Mapped[str]
+    language: Mapped[str]
+    subject: Mapped[str | None]
+    body: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class ScheduledReport(Base):
+    __tablename__ = "scheduled_reports"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    report_key: Mapped[str]
+    filters: Mapped[Json]
+    format: Mapped[str]
+    frequency: Mapped[str]
+    send_on: Mapped[int | None] = mapped_column(SmallInteger)
+    send_time: Mapped[time]
+    language: Mapped[str]
+    recipients: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    enabled: Mapped[bool] = mapped_column(server_default=text("true"))
+    next_run_at: Mapped[datetime]
+    last_sent_at: Mapped[datetime | None]
+    created_by: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)

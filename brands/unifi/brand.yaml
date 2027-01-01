@@ -14,5 +14,8 @@ reply:
   speed_limit:
     - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
     - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: separate_network, source: "https://help.ui.com/hc/en-us/articles/360015268353" }

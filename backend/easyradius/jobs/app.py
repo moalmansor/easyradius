@@ -11,7 +11,7 @@ import procrastinate
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
-from ..core import access, crypto, health, settings, webcert
+from ..core import access, commands, crypto, health, settings, webcert
 from ..core.config import config
 from ..core.db import system_session
 from ..core.errors import AppError
@@ -72,6 +72,22 @@ def send_email(message_id: str, sealed: str) -> None:
         message.status, message.error, message.sent_at = "sent", None, datetime.now(UTC)
 
 
+@app.task(name="send_command", queue="commands")
+def send_command(command_id: str) -> None:
+    """To a router: disconnect, or another speed. Asked for by radius.command in the database."""
+    with system_session() as db:
+        commands.run_waiting(db, UUID(command_id))
+
+
+@app.periodic(cron="* * * * *")
+@app.task(name="check_connections", queue="system", queueing_lock="check_connections")
+def check_connections(timestamp: int) -> None:
+    """Ends connections whose time is over, and brings back the normal speed when a new period starts."""
+    with system_session() as db:
+        db.execute(text("SELECT radius.close_silent()"))
+        db.execute(text("SELECT radius.check_connections()"))
+
+
 @app.periodic(cron="* * * * *")
 @app.task(name="check_health", queue="system", queueing_lock="check_health")
 def check_health(timestamp: int) -> None:
@@ -91,6 +107,7 @@ def nightly(timestamp: int) -> None:
     with system_session() as db:
         db.execute(select(func.app.ensure_partitions(3)))
         now = datetime.now(UTC)
+        db.execute(text("SELECT radius.tidy()"))
         access.purge_deleted(db)
         db.execute(delete(AdminSession).where(AdminSession.expires_at < now))
         db.execute(delete(OneTimeToken).where(OneTimeToken.expires_at < now - timedelta(days=7)))

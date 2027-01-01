@@ -13,5 +13,10 @@ reply:
   speed_limit:
     - { attribute: ChilliSpot-Bandwidth-Max-Up, value: "{up_kbps}" }
     - { attribute: ChilliSpot-Bandwidth-Max-Down, value: "{down_kbps}" }
+  data_limit:   # only up to 4 GB: with more left, EasyRADIUS ends the connection itself
+    - { attribute: ChilliSpot-Max-Total-Octets, value: "{data_left}", max: 4294967295 }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: protected_requests, source: "https://github.com/coova/coova-chilli/blob/master/src/redir.c" }

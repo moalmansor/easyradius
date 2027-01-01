@@ -12,5 +12,8 @@ features:   # yes = the vendor describes it, partial = with limits, no = not pos
 reply:
   speed_limit:
     - { attribute: Fortinet-Group-Name, value: "{plan_name}" }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: speed_limit, source: "https://docs.fortinet.com/document/fortigate/7.0.8/administration-guide/209245" }

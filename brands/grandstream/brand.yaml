@@ -13,5 +13,8 @@ reply:
   speed_limit:
     - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
     - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: guest_page, source: "https://documentation.grandstream.com/wp-content/uploads/2021/12/Captive_Portal_Radius_Authentication.pdf" }

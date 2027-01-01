@@ -12,5 +12,8 @@ features:   # yes = the vendor describes it, partial = with limits, no = not pos
   guest_page: { support: "no", note: { en: "According to a guest Wi-Fi company, its guest page can't ask a server like this one", ar: "بحسب شركة لشبكات الضيوف، لا تستطيع صفحة الضيوف فيه سؤال خادم كهذا" } }
 reply:
   speed_limit: []
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: guest_page, source: "https://support.purple.ai/hc/en-gb/articles/7580771060381" }
