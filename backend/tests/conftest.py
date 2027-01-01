@@ -48,7 +48,6 @@ def server() -> Iterator[Path]:
     roles = ROOT.parent / "packaging/database/roles.sql"
     subprocess.run(["psql", "-q", ADMIN_URL, "-f", roles], env={**os.environ, **DB_PASSWORDS}, check=True)
     from easyradius.cli import migrate
-
     from easyradius.core import health
 
     health.PATIENCE = 0  # no web server runs here
