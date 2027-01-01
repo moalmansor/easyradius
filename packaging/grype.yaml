@@ -11,3 +11,10 @@ ignore:
   - { vulnerability: GO-2026-7051, package: { name: stdlib, version: go1.27.3 } }
   # Very many trailers in answers of the application behind Caddy. The application is ours.
   - { vulnerability: GO-2026-7052, package: { name: stdlib, version: go1.27.3 } }
+  # The libraries inside the same Caddy:
+  # the same problem with very long names of servers, in the library.
+  - { vulnerability: GO-2026-7051, package: { name: golang.org/x/net, version: v0.60.0 } }
+  # Reading strange HTML. Only Caddy's templates do that, and our settings don't use them.
+  - { vulnerability: GO-2026-6860, package: { name: golang.org/x/net, version: v0.60.0 } }
+  # Unpacking strange zstd data. Our settings only pack answers and never unpack anything.
+  - { vulnerability: GHSA-fpmh-frq8-7rj8, package: { name: github.com/klauspost/compress, version: v1.20.1 } }

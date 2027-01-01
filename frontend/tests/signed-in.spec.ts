@@ -74,7 +74,7 @@ test("a new admin: link, password, two-factor, recovery code", async ({
   await page.getByLabel(t.field.email, { exact: true }).fill(email);
   await page.getByRole("button", { name: t.admins.create }).click();
   const link = await page.getByLabel(t.admins.link, { exact: true }).inputValue();
-  expect(link).toMatch(/^https:\/\/127\.0\.0\.1\/welcome#/);
+  expect(link.startsWith(`${new URL(page.url()).origin}/welcome#`), link).toBe(true);
   await page.getByRole("button", { name: t.common.done }).click();
   const card = page.getByRole("listitem").filter({ hasText: email });
   await expect(card.getByText(t.admins.stateWaiting)).toBeVisible();
