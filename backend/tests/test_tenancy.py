@@ -77,7 +77,7 @@ def test_database_roles():
         " WHERE n.nspname IN ('app', 'radius') AND has_function_privilege('er_radius', p.oid, 'EXECUTE')"
     )
     assert sorted(r[0] for r in may) == [
-            "account", "authorize", "older_method", "precheck", "refused", "system_login", "unknown_device",
+            "account", "authorize", "counter", "older_method", "precheck", "refused", "system_login", "unknown_device",
         ]  # fmt: skip
     tables = rows(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('app', 'jobs')"

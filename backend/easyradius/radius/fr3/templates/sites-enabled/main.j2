@@ -90,6 +90,19 @@ server main {
 
 	post-auth {
 		if (&control:Tmp-String-0 == "ok") {
+{% for kind, why in (("data", 4), ("time", 5)) %}
+			if (&control:ER-{{ kind | title }}-Limit) {
+				{{ kind }}_allowance {
+					fail = 1
+					reject = 1
+				}
+				if (reject) {
+					update control { &Tmp-String-0 := &control:Tmp-String-{{ why }} }
+					update reply { &Reply-Message !* ANY }
+					reject
+				}
+			}
+{% endfor %}
 			sql_answer.authorize {
 				fail = 1
 			}
@@ -118,22 +131,21 @@ server main {
 	}
 
 	preacct {
-		# One name per connection, whatever number the router gives it.
-		update request {
-			&Acct-Unique-Session-Id := "%{md5:%{Client-Shortname}|%{User-Name}|%{Acct-Session-Id}|%{NAS-Port}}"
-		}
+		update request { &ER-Client := "%{Client-Shortname}" }
+		name_the_connection
 	}
 
-{% raw %}
 	accounting {
-		update control {
-			&Tmp-String-0 := "%{sql:SELECT radius.account('%{Client-Shortname}', '%{%{Packet-Src-IP-Address}:-%{Packet-Src-IPv6-Address}}', '%{Acct-Status-Type}', '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{User-Name}', '%{Calling-Station-Id}', '%{Class}', '%{NAS-Port-Type}', '%{Called-Station-Id}', '%{%{Framed-IP-Address}:-%{Framed-IPv6-Address}}', %{%{integer:Acct-Session-Time}:-0}, (%{%{integer:Acct-Input-Gigawords}:-0}::bigint << 32) + %{%{integer:Acct-Input-Octets}:-0}, (%{%{integer:Acct-Output-Gigawords}:-0}::bigint << 32) + %{%{integer:Acct-Output-Octets}:-0}, '%{Acct-Terminate-Cause}')}"
-		}
+		save_report
 		if (&control:Tmp-String-0 != "ok" && &control:Tmp-String-0 != "ignored") {
-			# Not saved: no answer, so the router sends the report again.
-			do_not_respond
+			# The database is away: kept on the disk and saved later. Without room there, no answer, and the router repeats it.
+			waiting_reports {
+				fail = 1
+			}
+			if (fail) {
+				do_not_respond
+			}
 		}
 		ok
 	}
-{% endraw %}
 }

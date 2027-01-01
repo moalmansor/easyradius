@@ -22,6 +22,11 @@ def _attribute(kind: int, value: bytes) -> bytes:
     return bytes([kind, len(value) + 2]) + value
 
 
+def sign(data: bytes, secret: bytes) -> bytes:
+    """The authenticator of RFC 2865 (answers), RFC 2866 (reports) and RFC 5176 (commands to a router)."""
+    return hashlib.md5(data + secret, usedforsecurity=False).digest()
+
+
 def _hide(password: bytes, secret: bytes, authenticator: bytes) -> bytes:
     padded = password + b"\0" * (-len(password) % 16 or (16 if not password else 0))
     hidden, last = b"", authenticator
@@ -33,8 +38,7 @@ def _hide(password: bytes, secret: bytes, authenticator: bytes) -> bytes:
 
 
 def _signature_ok(answer: bytes, request_authenticator: bytes, secret: bytes) -> bool:
-    expected = hashlib.md5(answer[:4] + request_authenticator + answer[20:] + secret, usedforsecurity=False).digest()
-    return hmac.compare_digest(expected, answer[4:20])
+    return hmac.compare_digest(sign(answer[:4] + request_authenticator + answer[20:], secret), answer[4:20])
 
 
 def _seal_ok(answer: bytes, request_authenticator: bytes, secret: bytes) -> bool:
@@ -94,7 +98,7 @@ def exchange(
 
     request = packet(hmac.new(secret, packet(bytes(16)), hashlib.md5).digest())
     if accounting:  # RFC 2866: the authenticator is a signature of the request
-        token = hashlib.md5(request + secret, usedforsecurity=False).digest()
+        token = sign(request, secret)
         request = request[:4] + token + request[20:]
     family = socket.getaddrinfo(target.host, target.port, type=socket.SOCK_DGRAM)[0]
     with socket.socket(family[0], socket.SOCK_DGRAM) as connection:

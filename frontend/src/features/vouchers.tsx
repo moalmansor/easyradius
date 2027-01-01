@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { useMay, useMe } from "../app/me";
 import { Button, Card, Empty, ErrorBox, LINKS, Ltr, Notice, PageHeader, State } from "../components/basics";
-import { DurationField, NumberField, SelectField, TextField } from "../components/fields";
+import { DurationField, LanguageOptions, NumberField, SelectField, TextField } from "../components/fields";
 import { Advanced, Form, SettingsHeader } from "../components/form";
 import { Loaded, Pager, Table, useGet } from "../components/lists";
 import { Modal, useChange, useHelpers } from "../components/overlays";
@@ -113,12 +113,7 @@ function PrintLinks({ batch }: { batch: Batch }) {
         onChange={(e) => setLanguage(e.target.value === "ar" ? "ar" : "en")}
         className="min-h-11 cursor-pointer rounded-control border border-control bg-surface px-3"
       >
-        <option value="en" lang="en">
-          English
-        </option>
-        <option value="ar" lang="ar">
-          العربية
-        </option>
+        <LanguageOptions />
       </select>
       {(["a4", "receipt"] as const).map((layout) => (
         <a

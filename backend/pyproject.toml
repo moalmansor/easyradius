@@ -58,6 +58,7 @@ ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR2004", "PLC0415", "S10
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "PLR", "PT011", "PT018", "PT022", "E501"]
 "easyradius/cli.py" = ["T20"]
+"easyradius/core/reports.py" = ["S608"]  # its queries have only fixed parts
 
 [tool.mypy]
 python_version = "3.14"

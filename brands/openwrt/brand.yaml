@@ -11,5 +11,8 @@ features:   # yes = the vendor describes it, partial = with limits, no = not pos
   guest_page: { support: "no", note: { en: "Use CoovaChilli for a guest page", ar: "استخدم CoovaChilli لصفحة الضيوف" } }
 reply:
   speed_limit: []
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: disconnect, source: "https://openwrt.org/docs/guide-user/network/wifi/basic" }

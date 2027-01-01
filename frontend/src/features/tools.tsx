@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { useMay } from "../app/me";
-import { Card, ErrorBox, LINKS, Ltr, Notice, PageHeader } from "../components/basics";
+import { Card, ErrorBox, LINKS, Ltr, Notice, PageHeader, State } from "../components/basics";
 import { PasswordField, SelectField, TextField } from "../components/fields";
 import { Advanced, Form } from "../components/form";
 import { Facts } from "../components/lists";
@@ -64,6 +64,7 @@ interface Result {
   down_kbps: number | null;
   up_kbps: number | null;
   until: string | null;
+  slowed: boolean;
   sent: { name: string; value: string }[];
 }
 
@@ -178,6 +179,11 @@ export function TestLogin({ username = "", onSuccess }: { username?: string; onS
                       : []),
                   ]}
                 />
+                {result.slowed && (
+                  <p className="mt-3">
+                    <State state="warning">{t("test.slowed")}</State>
+                  </p>
+                )}
                 {more && (
                   <div className="mt-3">
                     <p className="font-semibold">{t("test.sent")}</p>

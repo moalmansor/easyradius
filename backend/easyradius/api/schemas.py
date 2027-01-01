@@ -22,6 +22,7 @@ Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000,
 Kbps = Annotated[int, Field(ge=8, le=10_000_000)]
 DevicesAtOnce = Annotated[int, Field(ge=1, le=1000)]
 Seconds = Annotated[int, Field(ge=60, le=10 * 366 * 86400)]
+Bytes = Annotated[int, Field(ge=1_000_000, le=1_000_000_000_000_000)]
 Search = Annotated[str, Query(max_length=100)]
 
 

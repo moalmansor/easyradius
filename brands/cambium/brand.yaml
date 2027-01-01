@@ -13,5 +13,11 @@ reply:
   speed_limit:
     - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
     - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+  data_limit:
+    - { attribute: Cambium-Traffic-Quota-Limit-Total, value: "{data_left % 4294967296}" }
+    - { attribute: Cambium-Traffic-Quota-Limit-Total-Gigwords, value: "{data_left // 4294967296}" }
+command:
+  port: 3799
+  identify: [User-Name, Acct-Session-Id]
 evidence:
   - { about: speed_limit, source: "https://community.cambiumnetworks.com/t/how-do-i-rate-limit-my-wireless-client-traffic/45059" }

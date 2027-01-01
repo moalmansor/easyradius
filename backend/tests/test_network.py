@@ -331,7 +331,17 @@ def test_dashboard_and_alerts(boss, helper):
         "INSERT INTO app.alerts (tenant_id, alert_key, severity) VALUES (:t, 'router_admin_login', 'warning') RETURNING 1",
         t=tenant,
     )
-    assert boss("GET", "/dashboard") == {"users": 0, "online": 0, "failed_today": 0, "routers": 0, "routers_online": 0}
+    assert boss("GET", "/dashboard") == {
+        "users": 0,
+        "online": 0,
+        "failed_today": 0,
+        "routers": 0,
+        "routers_online": 0,
+        "bytes_today": 0,
+        "bytes_yesterday": 0,
+        "hours": [],
+        "top": [],
+    }
     alert = boss("GET", "/alerts")[0]
     reader = make_admin(boss, "read@example.com", "read_only")
     reader("POST", f"/alerts/{alert['id']}/resolve", 403)

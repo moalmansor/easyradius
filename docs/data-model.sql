@@ -463,6 +463,7 @@ CREATE TABLE calendar_exceptions (
   kind text NOT NULL CHECK (kind IN ('closed','other_hours')),
   start_time time,
   end_time time,
+  created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (first_day <= last_day),
   CHECK ((kind = 'other_hours') = (start_time IS NOT NULL AND end_time IS NOT NULL)),
   CHECK (kind = 'other_hours' OR (start_time IS NULL AND end_time IS NULL))
@@ -470,7 +471,7 @@ CREATE TABLE calendar_exceptions (
 CREATE INDEX calendar_exceptions_tenant_idx ON calendar_exceptions (tenant_id, first_day);
 CREATE INDEX calendar_exceptions_site_idx ON calendar_exceptions (site_id);
 CREATE INDEX calendar_exceptions_plan_idx ON calendar_exceptions (plan_id);
-COMMENT ON TABLE calendar_exceptions IS 'Holidays, exam days and Ramadan hours. They replace the allowed hours of plans that have allowed hours; other plans are not touched. NULL site or plan = all. The most exact entry wins: plan and site, then plan, then site, then all.';
+COMMENT ON TABLE calendar_exceptions IS 'Special days: closed, or other hours. Only for plans with allowed hours. The most exact entry wins: plan and site, then plan, then site, then all.';
 
 CREATE TABLE pauses (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -518,7 +519,10 @@ COMMENT ON TABLE brands IS 'Brand definition files (brands/<key>/brand.yaml) loa
 CREATE TABLE brand_profiles (
   key text PRIMARY KEY,
   brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
-  vpn_looks_like_login boolean NOT NULL DEFAULT false
+  vpn_looks_like_login boolean NOT NULL DEFAULT false,
+  can_disconnect boolean NOT NULL DEFAULT true,
+  can_change_speed boolean NOT NULL DEFAULT true,
+  data_limit jsonb NOT NULL DEFAULT '[]'
 );
 CREATE INDEX brand_profiles_brand_idx ON brand_profiles (brand_key);
 COMMENT ON TABLE brand_profiles IS 'How the answers for a router are written. Usually one per brand; a model that wants other answers has its own (key brand/model).';
@@ -538,7 +542,7 @@ CREATE TABLE devices (
   secret_enc bytea,
   radsec_certificate_id uuid,
   coa_address inet,
-  coa_port integer NOT NULL DEFAULT 3799,
+  coa_port integer CHECK (coa_port BETWEEN 1 AND 65535),
   allow_older boolean NOT NULL DEFAULT false,
   allow_older_confirmed_by uuid REFERENCES admins ON DELETE SET NULL,
   sends_message_authenticator boolean,
@@ -573,13 +577,12 @@ COMMENT ON TABLE unknown_devices IS 'Addresses that tried to talk to the server 
 CREATE TABLE plan_reply_items (
   plan_id uuid NOT NULL REFERENCES plans ON DELETE CASCADE,
   profile text NOT NULL REFERENCES brand_profiles ON DELETE CASCADE,
-  mode text NOT NULL CHECK (mode IN ('normal','slow','page')),
-  packet text NOT NULL CHECK (packet IN ('accept','coa')),
+  part text NOT NULL DEFAULT 'normal' CHECK (part IN ('normal','slow','page')),
   position smallint NOT NULL,
   attribute text NOT NULL,
   op text NOT NULL DEFAULT ':=',
   value text NOT NULL,
-  PRIMARY KEY (plan_id, profile, mode, packet, position)
+  PRIMARY KEY (plan_id, profile, part, position)
 );
 CREATE INDEX plan_reply_items_profile_idx ON plan_reply_items (profile);
 COMMENT ON TABLE plan_reply_items IS 'Compiled from plan + brand definition whenever either changes, in the same transaction. FreeRADIUS only reads it.';
@@ -786,13 +789,12 @@ COMMENT ON TABLE user_overrides IS 'Personal limits that replace the plan''s lim
 CREATE TABLE user_reply_items (
   user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
   profile text NOT NULL REFERENCES brand_profiles ON DELETE CASCADE,
-  mode text NOT NULL CHECK (mode IN ('normal','slow','page')),
-  packet text NOT NULL CHECK (packet IN ('accept','coa')),
+  part text NOT NULL DEFAULT 'normal' CHECK (part IN ('normal','slow','page')),
   position smallint NOT NULL,
   attribute text NOT NULL,
   op text NOT NULL DEFAULT ':=',
   value text NOT NULL,
-  PRIMARY KEY (user_id, profile, mode, packet, position)
+  PRIMARY KEY (user_id, profile, part, position)
 );
 CREATE INDEX user_reply_items_profile_idx ON user_reply_items (profile);
 COMMENT ON TABLE user_reply_items IS 'Same as plan_reply_items, only for users with personal limits.';
@@ -801,17 +803,16 @@ CREATE TABLE allowance_adjustments (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   user_id uuid REFERENCES users ON DELETE CASCADE,
   client_device_id uuid,
-  kind text NOT NULL CHECK (kind IN ('extra_data','extra_time','reset_usage')),
-  amount bigint,
+  kind text NOT NULL CHECK (kind IN ('extra_data','extra_time','reset_data','reset_time')),
+  amount bigint NOT NULL CHECK (amount > 0),
   period_start timestamptz NOT NULL,
   created_by uuid REFERENCES admins ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (num_nonnulls(user_id, client_device_id) = 1),
-  CHECK ((kind = 'reset_usage') = (amount IS NULL))
+  CHECK (num_nonnulls(user_id, client_device_id) = 1)
 );
 CREATE INDEX allowance_adjustments_user_idx ON allowance_adjustments (user_id, period_start);
 CREATE INDEX allowance_adjustments_admin_idx ON allowance_adjustments (created_by);
-COMMENT ON TABLE allowance_adjustments IS 'Add 1 GB more and Reset this month''s usage. Usage history itself is never changed.';
+COMMENT ON TABLE allowance_adjustments IS 'Add 1 GB more, and Reset usage. Valid only for the period that starts at period_start (-infinity for a one-time allowance). A reset keeps what was used until then in amount and takes it off, so the history of usage stays true.';
 
 CREATE TABLE client_devices (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -1144,39 +1145,28 @@ CREATE TABLE radius.radacct (
   acctsessionid text NOT NULL,
   acctuniqueid text NOT NULL UNIQUE,
   username text,
-  realm text,
   nasipaddress inet NOT NULL,
-  nasportid text,
   nasporttype text,
   acctstarttime timestamptz,
   acctupdatetime timestamptz,
   acctstoptime timestamptz,
-  acctinterval bigint,
   acctsessiontime bigint,
-  acctauthentic text,
-  connectinfo_start text,
-  connectinfo_stop text,
   acctinputoctets bigint,
   acctoutputoctets bigint,
   calledstationid text,
   callingstationid text,
   acctterminatecause text,
-  servicetype text,
-  framedprotocol text,
   framedipaddress inet,
-  framedipv6address inet,
-  framedipv6prefix inet,
-  framedinterfaceid text,
-  delegatedipv6prefix inet,
-  class text,
   tenant_id uuid,
   site_id uuid,
   device_id uuid,
   user_id uuid,
   client_device_id uuid,
   plan_id uuid,
-  speed_mode text NOT NULL DEFAULT 'normal',
-  closed_by text
+  speed_mode text NOT NULL DEFAULT 'normal' CHECK (speed_mode IN ('normal','slow','custom')),
+  closed_by text CHECK (closed_by IN ('router','restart','silence')),
+  told_down_kbps integer,
+  told_up_kbps integer
 );
 CREATE INDEX radacct_active_idx ON radius.radacct (tenant_id, user_id) WHERE acctstoptime IS NULL;
 CREATE INDEX radacct_bulk_close ON radius.radacct (nasipaddress, acctstarttime) WHERE acctstoptime IS NULL;
@@ -1184,7 +1174,6 @@ CREATE INDEX radacct_stale_idx ON radius.radacct (acctupdatetime) WHERE acctstop
 CREATE INDEX radacct_user_idx ON radius.radacct (user_id, acctstarttime DESC);
 CREATE INDEX radacct_tenant_idx ON radius.radacct (tenant_id, acctstarttime DESC);
 CREATE INDEX radacct_mac_idx ON radius.radacct (tenant_id, callingstationid, acctstarttime DESC);
-CREATE INDEX radacct_class_idx ON radius.radacct (class);
 COMMENT ON TABLE radius.radacct IS 'Live and recent sessions: the standard FreeRADIUS table plus our ids, stamped at login. Octets are 64-bit (Gigawords already added). No FK, so an accounting packet is never refused. Closed sessions move to radacct_archive after 62 days.';
 
 CREATE TABLE radius.radacct_archive (
@@ -1221,6 +1210,7 @@ CREATE TABLE radius.usage_daily (
   site_id uuid NOT NULL,
   plan_id uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   tenant_id uuid NOT NULL,
+  user_id uuid NOT NULL,
   bytes_in bigint NOT NULL DEFAULT 0,
   bytes_out bigint NOT NULL DEFAULT 0,
   seconds bigint NOT NULL DEFAULT 0,
@@ -1228,7 +1218,7 @@ CREATE TABLE radius.usage_daily (
   PRIMARY KEY (subject_id, day, site_id, plan_id)
 );
 CREATE INDEX usage_daily_tenant_idx ON radius.usage_daily (tenant_id, day);
-COMMENT ON TABLE radius.usage_daily IS 'Daily totals for reports and long history, in the organization time zone. Built from usage_hourly. A plan_id of zeros = no plan (a device with no limits).';
+COMMENT ON TABLE radius.usage_daily IS 'Daily totals for reports and long history, in the organization time zone. Written together with usage_hourly. A plan_id of zeros = no plan.';
 
 CREATE TABLE radius.usage_totals (
   subject_id uuid PRIMARY KEY,
@@ -1295,11 +1285,13 @@ CREATE TABLE radius.device_commands (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   tenant_id uuid NOT NULL REFERENCES app.tenants ON DELETE CASCADE,
   device_id uuid NOT NULL REFERENCES app.devices ON DELETE CASCADE,
-  radacctid bigint,
+  radacctid bigint NOT NULL,
   kind text NOT NULL CHECK (kind IN ('disconnect','change_speed')),
   cause text NOT NULL,
+  down_kbps integer,
+  up_kbps integer,
   requested_by uuid REFERENCES app.admins ON DELETE SET NULL,
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','refused','no_answer','not_supported')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','sending','done','refused','no_answer','failed','not_supported','over')),
   error_cause text,
   attempts smallint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -1309,7 +1301,7 @@ CREATE INDEX device_commands_pending_idx ON radius.device_commands (created_at) 
 CREATE INDEX device_commands_tenant_idx ON radius.device_commands (tenant_id, created_at DESC);
 CREATE INDEX device_commands_device_idx ON radius.device_commands (device_id);
 CREATE INDEX device_commands_admin_idx ON radius.device_commands (requested_by);
-COMMENT ON TABLE radius.device_commands IS 'Disconnect and Change speed now requests, with the device''s answer.';
+COMMENT ON TABLE radius.device_commands IS 'Disconnect and Change speed now, with the answer of the router. cause = who or what wanted it.';
 
 CREATE TABLE radius.connection_records (
   id bigint GENERATED ALWAYS AS IDENTITY,
@@ -1353,8 +1345,8 @@ CREATE TABLE message_templates (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
   event text NOT NULL,
-  channel text NOT NULL,
-  language text NOT NULL,
+  channel text NOT NULL CHECK (channel IN ('email','sms')),
+  language text NOT NULL CHECK (language IN ('en','ar')),
   subject text,
   body text NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -1441,11 +1433,13 @@ CREATE TABLE scheduled_reports (
   frequency text NOT NULL CHECK (frequency IN ('daily','weekly','monthly')),
   send_on smallint,
   send_time time NOT NULL DEFAULT '08:00',
-  language text NOT NULL DEFAULT 'en',
-  recipients text[] NOT NULL,
+  language text NOT NULL DEFAULT 'en' CHECK (language IN ('en','ar')),
+  recipients text[] NOT NULL CHECK (cardinality(recipients) BETWEEN 1 AND 20),
   enabled boolean NOT NULL DEFAULT true,
   next_run_at timestamptz NOT NULL,
-  created_by uuid REFERENCES admins ON DELETE SET NULL
+  last_sent_at timestamptz,
+  created_by uuid REFERENCES admins ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX scheduled_reports_due_idx ON scheduled_reports (next_run_at) WHERE enabled;
 CREATE INDEX scheduled_reports_tenant_idx ON scheduled_reports (tenant_id);

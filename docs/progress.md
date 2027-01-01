@@ -4,9 +4,9 @@ Last update: 1 January 2027
 
 ## Where to resume
 
-**Phase 1 is complete and merged** ([pull request](https://github.com/moalmansor/easyradius/pull/129), 1 January 2027).
+**Phases 0, 1 and 2 are complete and merged.** Phase 2: [pull request](https://github.com/moalmansor/easyradius/pull/135), 1 January 2027.
 
-**Phase 2 is finished** on the branch `phase-2-core`, [milestone 2](https://github.com/moalmansor/easyradius/milestone/3), and waits for the owner in [the pull request](https://github.com/moalmansor/easyradius/pull/135). Nothing of it is open. After the merge, start Phase 3 on the branch `phase-3-sessions` with the version and security check.
+**Phase 3 is finished** on the branch `phase-3-sessions`, [milestone 4](https://github.com/moalmansor/easyradius/milestone/4), and waits for the owner in its pull request. After the merge, start the pilot (Phase 3.5) on the branch `phase-3.5-pilot` with the version and security check. It needs one real router and a few phones and laptops.
 
 Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret `RELEASE_SIGNING_KEY`, which only the owner can create ([how](development.md#publishing-a-version)).
 
@@ -16,14 +16,29 @@ Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret
 |---|---|---|
 | 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
 | 1 Foundation and one-click installer | `phase-1-foundation` | Complete, [merged](https://github.com/moalmansor/easyradius/pull/129) on 1 January 2027 |
-| 2 Setup wizard and core management | `phase-2-core` | Finished, waiting for the owner |
-| 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
+| 2 Setup wizard and core management | `phase-2-core` | Complete, [merged](https://github.com/moalmansor/easyradius/pull/135) on 1 January 2027 |
+| 3 Sessions, allowances and dashboard | `phase-3-sessions` | Finished, waiting for the owner |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
 | 4 Secure Wi-Fi and directories | `phase-4-secure-wifi` | Not started |
 | 5a Guests and self-service | `phase-5a-guests` | Not started |
 | 5b Devices and networks | `phase-5b-devices` | Not started, after 5a |
 | 6 Operations | `phase-6-operations` | Not started |
 | 7 Hardening and release | `phase-7-hardening` | Not started |
+
+## Finished in Phase 3
+
+- Counting of data and time with every report of a router, also beyond 4 GB, twice sent, late, or while the database is away
+- Allowances per day, week, month or once, with reset day and hour in the organization's time zone; then stop or slow down
+- Disconnect and change speed now, with the router's answer in plain words; changes of plans and people reach open connections
+- Home page with numbers and charts, live list, history with a plain reason for every refusal
+- On a person's page: usage, more data or time, start again, disconnect
+- Reports with charts, as Excel, CSV and PDF, also by email
+- Messages at 80% and 100% and before the end, by email and SMS, with texts that can be changed
+- Special days, also from a calendar file
+- A weekly [load test](../.github/workflows/load.yml) with 10,000 users
+- [ADR 0027](decisions/0027-phase-3-details.md): what changed compared with the plan
+
+All 42 checklist lines of Phase 3 are verified by a test. No real router and no real SMS provider took part. The new Arabic texts wait for the owner's review.
 
 ## Finished in Phase 2
 
@@ -52,7 +67,7 @@ Decided by the owner on 1 January 2027: the Arabic texts are approved by a nativ
 - [User guide](guides/user-guide.md), [cloud guide](guides/cloud-server.md), README, in both languages; [screenshots](design/screenshots/README.md)
 - [ADR 0023](decisions/0023-phase-1-details.md) (what changed compared with the plan) and [ADR 0024](decisions/0024-signed-releases.md) (signing)
 
-Of the 105 checklist lines of Phase 1, 96 are verified. Nine are done but need something that a test can't give: a cloud server, a real public name, a wrong clock, a changing address, or a first release.
+Of the 105 checklist lines of Phase 1, 95 are verified. Ten are done but need something that a test can't give: a cloud server, a real public name, a wrong clock, a changing address, a first release, or the review of new Arabic texts.
 
 ## Finished in Phase 0
 
@@ -93,6 +108,7 @@ Accepted by merging Phase 0. Details are in [ADR 0011](decisions/0011-specificat
 
 ## Needed from the owner later
 
+- Now: a review of the Arabic texts that are new in Phase 3.
 - Now: the release signing key as a GitHub secret ([how](development.md#publishing-a-version)). Without it no release can be published.
 - For online payment after 1.0.0: merchant contracts and test access for ZainCash, FastPay and Qi Card.
 - The repository is public since 1 January 2027. The one-line install works for others as soon as the first version is published. Its Docker images must then be made public, too.

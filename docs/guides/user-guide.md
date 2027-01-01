@@ -42,7 +42,22 @@ If a router uses an older, less safe method, update its software first. **Allow 
 
 ## Plans
 
-A plan says how fast people are, at which hours they may connect, on how many devices, and for how long. Start from a template: Staff, Students, Guests, Management or Unlimited. The page of each plan shows what your routers can do with it. A change works from the next sign-in on.
+A plan says how fast people are, at which hours they may connect, on how many devices, and for how long. Start from a template: Staff, Students, Guests, Management or Unlimited. The page of each plan shows what your routers can do with it. A new speed reaches people who are connected within about a minute, if the router can do it. Otherwise it works from the next sign-in on.
+
+### Data and time allowances
+
+Open the plan and fill in **Data** or **Time**: for example 10 GB per month, or 2 hours per day. Choose the day and the hour at which it starts again. A month that has no 31st uses its last day.
+
+When it is used up, choose one of two:
+
+- **Stop the connection:** it ends, and the next sign-in is refused until the new period starts.
+- **Slow down:** people stay connected at the slow speed that you type in. Some routers need a group with the name of the plan and the word "slow"; the page of the plan tells you.
+
+Most routers report the used data every five minutes. So somebody can use a little more than the allowance before we notice it.
+
+### Special days
+
+Under **Plans → Special days** you enter holidays and days with other hours, for one plan or all, and for one site or all. The most exact entry counts. You can also import a calendar file (.ics) and see everything before it is saved. Special days only change plans that have allowed hours, so cameras and staff without hours keep working.
 
 ## Users
 
@@ -51,8 +66,23 @@ A plan says how fast people are, at which hours they may connect, on how many de
 - **Select several** to move them to another plan, extend, pause, disable or delete them. **Undo** takes it back.
 - **New school year:** upload the new list with student numbers. You see who moves to another plan, who is extended, and who is not in the list any more.
 - On a person's page you find a new password, 7 more days, personal limits, and why a sign-in was refused.
+- The same page shows how much data and time is used. **Add 1 GB more** or **Add 1 hour more** helps at once, and **Start the allowance again** counts what was used in this period as zero. **Disconnect now** ends the person's open connections.
 
-People who are connected right now stay connected until their connection ends. Disconnecting them from here comes with a later update.
+If you pause, disable or delete somebody, open connections end within about a minute. This needs a router that takes commands from here; its page says so.
+
+## Who is connected
+
+**Live** shows who is connected, since when, where, and how much data was used. It refreshes by itself. For each connection you can **Disconnect** or **Change speed**. The page tells you what the router answered: done, refused, no answer, or that this brand can't do it. If the new speed is not possible, disconnect the person; the next sign-in has the right speed.
+
+**History** holds all connections and sign-ins, with search and filters, and a plain reason for each refused one.
+
+## Reports
+
+Open **Reports** to see the usage by user, plan, site and day, the busiest hours, and failed sign-ins. Save each one as Excel, CSV or PDF. With **Send by email** it arrives by itself, for example every Monday at 8:00.
+
+## Messages to users
+
+Under **Settings → Messages to users** you turn on messages at 80% and 100% of the allowance, and before an account ends. They go out by email, and if you want also by SMS. You can change every text in English and Arabic and see how it looks. SMS needs an account at a provider, which you enter under **Settings → SMS**. Each SMS costs money there.
 
 ## Guest vouchers
 
@@ -64,7 +94,7 @@ Open **Help & tools → Test a login** and type the user name and the password. 
 
 ## Home
 
-Here you see whether everything works, what to do next, and the newest sign-ins. Each line that needs your attention says what to do.
+Here you see who is online, the data used today and at which hour, the people who used the most, failed sign-ins, whether everything works, and what to do next. Each line that needs your attention says what to do.
 
 ## Settings
 
@@ -78,6 +108,8 @@ Here you see whether everything works, what to do next, and the newest sign-ins.
 | Sign-in rules for admins | Make two-factor sign-in required for everyone, and choose when people are signed out |
 | Web page certificate | Remove the browser warning, with a free certificate or your own |
 | Email | Connect your mailbox, so that password links arrive by email. **Send a test email** shows at once whether it works |
+| Messages to users | Turn on the messages about allowances and ends, and change their texts |
+| SMS | The provider for text messages, with a test button |
 | Who changed what | See every change: who, what and when |
 
 Four roles exist:

@@ -15,7 +15,17 @@ from agent.actions import MANAGED
 from ...core import helper
 from ...core.config import config
 from ...core.errors import AppError
-from ..interface import Applied, ApplyResult, LoginResult, ServerOptions, ServerStatus, SystemLogin, TryResult
+from ..interface import (
+    Applied,
+    ApplyResult,
+    Commanded,
+    CommandResult,
+    LoginResult,
+    ServerOptions,
+    ServerStatus,
+    SystemLogin,
+    TryResult,
+)
 from . import client
 
 _REPLY_MESSAGE, _SESSION_TIMEOUT = 18, 27
@@ -24,16 +34,20 @@ FILES = (
     "radiusd.conf",
     "dictionary",
     "clients.conf",
+    "mods-enabled/allowance",
     "mods-enabled/always",
     "mods-enabled/chap",
+    "mods-enabled/detail",
     "mods-enabled/dynamic_clients",
     "mods-enabled/expr",
     "mods-enabled/mschap",
     "mods-enabled/pap",
     "mods-enabled/sql",
+    "policy.d/reports",
     "policy.d/silence",
     "sites-enabled/devices",
     "sites-enabled/main",
+    "sites-enabled/waiting",
 )
 ITERATIONS = 100_000
 _PLAIN = re.compile(r"^[A-Za-z0-9_.:/@+=-]+\Z")
@@ -102,6 +116,17 @@ class FreeRadius3:
 
     def apply(self, version: int, files: dict[str, str], system: SystemLogin) -> Applied:
         return self._applied(helper.ask("config_apply", version=version, files=files, check=self._check(system)))
+
+    def send_command(
+        self, kind: str, address: str, port: int, secret: str, attributes: list[tuple[str, str]]
+    ) -> Commanded:
+        """`kind`: disconnect, or coa for a change. Waits at most about 8 seconds for the router."""
+        data = {"kind": kind, "address": address, "port": port, "secret": secret, "attributes": attributes}
+        answer = helper.ask("device_command", timeout=20, **data)
+        try:
+            return Commanded(CommandResult(answer.get("result", "")), answer.get("cause"))
+        except ValueError:
+            return Commanded(CommandResult.FAILED, answer.get("output"))
 
     def test_login(self, username: str, password: str, secret: str) -> LoginResult:
         try:

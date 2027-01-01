@@ -34,6 +34,11 @@ def excepted(result: dict) -> bool:
     return rule_of(result) == RULE and bool(places) and FILES.issuperset(places)
 
 
+def test_of(result: dict) -> str:
+    places = [p["physicalLocation"]["artifactLocation"]["uri"] for p in result.get("locations", [])]
+    return next((f" in {p}" for p in places if p.startswith("backend/tests/")), "")
+
+
 def clean(report: dict) -> list[dict]:
     """Changes the report and returns what was taken out."""
     out = []
@@ -53,8 +58,11 @@ if __name__ == "__main__":
         path.write_text(json.dumps(report))
         print(f"{path.name}: {sum(len(r['results']) for r in report['runs'])} results kept, {len(out)} taken out")
         # The log is public, so results that count are shown without their place. GitHub's "Security" tab has the details.
-        for rule, number in Counter(rule_of(r) for run in report["runs"] for r in run["results"]).items():
-            print(f"  kept: {number} x {rule}")
+        # Only for a test the file is named: tests are not part of the program.
+        for (rule, place), number in Counter(
+            (rule_of(r), test_of(r)) for run in report["runs"] for r in run["results"]
+        ).items():
+            print(f"  kept: {number} x {rule}{place}")
         for result in out:
             place = result["locations"][0]["physicalLocation"]
             print(f"  taken out: {RULE} {place['artifactLocation']['uri']}:{place['region']['startLine']}")

@@ -78,6 +78,127 @@ Made by the browser tests from the real system. Each page appears in English and
 <img src="wizard-summary-en.webp" alt="Summary and self-test, wizard-summary-en" width="440">
 <img src="wizard-summary-ar.webp" alt="Summary and self-test, wizard-summary-ar" width="440">
 
+## Usage, live list and reports (Phase 3)
+
+### Home, with usage
+
+<img src="home-usage-en-desktop-light.webp" alt="Home, with usage, en desktop light" width="440">
+<img src="home-usage-ar-desktop-dark.webp" alt="Home, with usage, ar desktop dark" width="440">
+<img src="home-usage-en-phone-dark.webp" alt="Home, with usage, en phone dark" width="170">
+<img src="home-usage-ar-phone-light.webp" alt="Home, with usage, ar phone light" width="170">
+
+### Live
+
+<img src="live-en-desktop-light.webp" alt="Live, en desktop light" width="440">
+<img src="live-ar-desktop-dark.webp" alt="Live, ar desktop dark" width="440">
+<img src="live-en-phone-dark.webp" alt="Live, en phone dark" width="170">
+<img src="live-ar-phone-light.webp" alt="Live, ar phone light" width="170">
+
+### Change speed
+
+<img src="live-speed-en-desktop-light.webp" alt="Change speed, en desktop light" width="440">
+<img src="live-speed-ar-desktop-dark.webp" alt="Change speed, ar desktop dark" width="440">
+<img src="live-speed-en-phone-dark.webp" alt="Change speed, en phone dark" width="170">
+<img src="live-speed-ar-phone-light.webp" alt="Change speed, ar phone light" width="170">
+
+### The router does not answer
+
+<img src="live-no-answer-en-desktop-light.webp" alt="The router does not answer, en desktop light" width="440">
+<img src="live-no-answer-ar-desktop-dark.webp" alt="The router does not answer, ar desktop dark" width="440">
+<img src="live-no-answer-en-phone-dark.webp" alt="The router does not answer, en phone dark" width="170">
+<img src="live-no-answer-ar-phone-light.webp" alt="The router does not answer, ar phone light" width="170">
+
+### History of connections
+
+<img src="history-en-desktop-light.webp" alt="History of connections, en desktop light" width="440">
+<img src="history-ar-desktop-dark.webp" alt="History of connections, ar desktop dark" width="440">
+<img src="history-en-phone-dark.webp" alt="History of connections, en phone dark" width="170">
+<img src="history-ar-phone-light.webp" alt="History of connections, ar phone light" width="170">
+
+### History of sign-ins, with reasons
+
+<img src="history-logins-en-desktop-light.webp" alt="History of sign-ins, with reasons, en desktop light" width="440">
+<img src="history-logins-ar-desktop-dark.webp" alt="History of sign-ins, with reasons, ar desktop dark" width="440">
+<img src="history-logins-en-phone-dark.webp" alt="History of sign-ins, with reasons, en phone dark" width="170">
+<img src="history-logins-ar-phone-light.webp" alt="History of sign-ins, with reasons, ar phone light" width="170">
+
+### Allowance of a plan
+
+<img src="plan-allowance-en-desktop-light.webp" alt="Allowance of a plan, en desktop light" width="440">
+<img src="plan-allowance-ar-desktop-dark.webp" alt="Allowance of a plan, ar desktop dark" width="440">
+<img src="plan-allowance-en-phone-dark.webp" alt="Allowance of a plan, en phone dark" width="170">
+<img src="plan-allowance-ar-phone-light.webp" alt="Allowance of a plan, ar phone light" width="170">
+
+### Special days
+
+<img src="calendar-en-desktop-light.webp" alt="Special days, en desktop light" width="440">
+<img src="calendar-ar-desktop-dark.webp" alt="Special days, ar desktop dark" width="440">
+<img src="calendar-en-phone-dark.webp" alt="Special days, en phone dark" width="170">
+<img src="calendar-ar-phone-light.webp" alt="Special days, ar phone light" width="170">
+
+### Add a special day
+
+<img src="special-day-en-desktop-light.webp" alt="Add a special day, en desktop light" width="440">
+<img src="special-day-ar-desktop-dark.webp" alt="Add a special day, ar desktop dark" width="440">
+<img src="special-day-en-phone-dark.webp" alt="Add a special day, en phone dark" width="170">
+<img src="special-day-ar-phone-light.webp" alt="Add a special day, ar phone light" width="170">
+
+### Special days from a calendar file
+
+<img src="calendar-import-en-desktop-light.webp" alt="Special days from a calendar file, en desktop light" width="440">
+<img src="calendar-import-ar-desktop-dark.webp" alt="Special days from a calendar file, ar desktop dark" width="440">
+<img src="calendar-import-en-phone-dark.webp" alt="Special days from a calendar file, en phone dark" width="170">
+<img src="calendar-import-ar-phone-light.webp" alt="Special days from a calendar file, ar phone light" width="170">
+
+### Usage of one person
+
+<img src="user-usage-en-desktop-light.webp" alt="Usage of one person, en desktop light" width="440">
+<img src="user-usage-ar-desktop-dark.webp" alt="Usage of one person, ar desktop dark" width="440">
+<img src="user-usage-en-phone-dark.webp" alt="Usage of one person, en phone dark" width="170">
+<img src="user-usage-ar-phone-light.webp" alt="Usage of one person, ar phone light" width="170">
+
+### Reports
+
+<img src="reports-en-desktop-light.webp" alt="Reports, en desktop light" width="440">
+<img src="reports-ar-desktop-dark.webp" alt="Reports, ar desktop dark" width="440">
+<img src="reports-en-phone-dark.webp" alt="Reports, en phone dark" width="170">
+<img src="reports-ar-phone-light.webp" alt="Reports, ar phone light" width="170">
+
+### Busiest hours
+
+<img src="reports-hours-en-desktop-light.webp" alt="Busiest hours, en desktop light" width="440">
+<img src="reports-hours-ar-desktop-dark.webp" alt="Busiest hours, ar desktop dark" width="440">
+<img src="reports-hours-en-phone-dark.webp" alt="Busiest hours, en phone dark" width="170">
+<img src="reports-hours-ar-phone-light.webp" alt="Busiest hours, ar phone light" width="170">
+
+### Failed sign-ins
+
+<img src="reports-failed-en-desktop-light.webp" alt="Failed sign-ins, en desktop light" width="440">
+<img src="reports-failed-ar-desktop-dark.webp" alt="Failed sign-ins, ar desktop dark" width="440">
+<img src="reports-failed-en-phone-dark.webp" alt="Failed sign-ins, en phone dark" width="170">
+<img src="reports-failed-ar-phone-light.webp" alt="Failed sign-ins, ar phone light" width="170">
+
+### Report by email
+
+<img src="report-by-email-en-desktop-light.webp" alt="Report by email, en desktop light" width="440">
+<img src="report-by-email-ar-desktop-dark.webp" alt="Report by email, ar desktop dark" width="440">
+<img src="report-by-email-en-phone-dark.webp" alt="Report by email, en phone dark" width="170">
+<img src="report-by-email-ar-phone-light.webp" alt="Report by email, ar phone light" width="170">
+
+### Messages to users
+
+<img src="messages-en-desktop-light.webp" alt="Messages to users, en desktop light" width="440">
+<img src="messages-ar-desktop-dark.webp" alt="Messages to users, ar desktop dark" width="440">
+<img src="messages-en-phone-dark.webp" alt="Messages to users, en phone dark" width="170">
+<img src="messages-ar-phone-light.webp" alt="Messages to users, ar phone light" width="170">
+
+### SMS
+
+<img src="sms-en-desktop-light.webp" alt="SMS, en desktop light" width="440">
+<img src="sms-ar-desktop-dark.webp" alt="SMS, ar desktop dark" width="440">
+<img src="sms-en-phone-dark.webp" alt="SMS, en phone dark" width="170">
+<img src="sms-ar-phone-light.webp" alt="SMS, ar phone light" width="170">
+
 ## Every page
 
 ### Home

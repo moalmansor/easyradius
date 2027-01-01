@@ -15,6 +15,8 @@ const PAGES = [
   ["security", "settings.manage"],
   ["web-certificate", "certificates.manage"],
   ["email", "settings.manage"],
+  ["sms", "settings.manage"],
+  ["messages", "messages.manage"],
   ["audit-log", "audit.view"],
 ] as const;
 

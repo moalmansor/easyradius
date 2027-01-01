@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import ColumnElement, and_, func, insert, or_, select, update
 
-from ..core import cards, crypto, i18n, settings
+from ..core import access, cards, crypto, i18n, settings
 from ..core.audit import difference, record
 from ..core.errors import AppError
 from ..core.files import logo
@@ -256,6 +256,7 @@ def cancel(data: Cancel, who: Maker) -> Count:
         .values(cancelled_at=datetime.now(UTC) if data.cancelled else None)
         .returning(Voucher.user_id)
     ).all()
+    access.check_connections(who.db, list(found))
     action = "voucher.cancelled" if data.cancelled else "voucher.restored"
     changes = {"codes": {"from": None, "to": len(found)}}
     record(who.db, who.actor, who.tenant.id, action, "voucher", None, None, changes)

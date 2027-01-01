@@ -8,17 +8,20 @@ python=/opt/easyradius/current/python/bin/python3
 case "${1:-docker}" in
 docker)
 	inside() { docker compose exec -T api "$@"; }
-	radclient() { docker compose exec -T radius radclient "$@"; }
+	beside() { docker compose exec -T radius "$@"; } # where FreeRADIUS and the helper run
+	database() { docker compose "$1" db; }
 	service_log() { docker compose logs --since 30s radius; }
 	host=radius
 	;;
 server)
 	inside() { "$@"; }
-	radclient() { command radclient "$@"; }
+	beside() { command "$@"; } # "command": not the function radclient below
+	database() { systemctl "$1" postgresql; }
 	service_log() { journalctl --no-pager --since -30s -u freeradius -u 'easyradius-*' && grep Udp: /proc/net/snmp && cat /proc/loadavg; }
 	host=127.0.0.1
 	;;
 esac
+radclient() { beside radclient "$@"; }
 run() { inside sh -c 'set -a; . /etc/easyradius/app.env; export ER_RADIUS_HOST="${ER_RADIUS_HOST:-127.0.0.1}"; exec "$0" -I -c "$1"' "$python" "$1"; }
 
 number=0 failed=0
@@ -171,8 +174,65 @@ check "after it has left, the other device may sign in" "Access-Accept" \
 	"$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' 'Calling-Station-Id = "02-00-00-00-00-0A"')"
 check "nobody opens the admin page of the router with a Wi-Fi password" "Access-Reject" \
 	"$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' 'Service-Type = Login-User')"
+
+echo "Allowances, and commands to the router"
+# The router reports: report Kind seconds megabytes
+report() {
+	seal='' ask acct 1813 "$sara" "$phone" "Acct-Status-Type = $1" 'Acct-Session-Id = "e2e-2"' "Acct-Session-Time = $2" \
+		"Acct-Output-Octets = $(($3 * 1000000))"
+}
+used() { # until the database has counted this many megabytes, at most 40 seconds
+	run "$people"'
+import time
+found = None
+for _ in range(80):
+    try:
+        with system_session() as db:
+            found = db.scalar(text("SELECT sum(bytes_out) / 1000000 FROM radius.usage_daily d JOIN app.users u ON u.id = d.user_id"
+                                   " WHERE u.username = :n"), {"n": "e2e-sara"})
+    except Exception as error:
+        found = type(error).__name__
+    if str(found).split(".")[0] == "'"$1"'":
+        break
+    time.sleep(0.5)
+print("counted", str(found).split(".")[0])'
+}
 run "$people"'
 with system_session() as db:
+    plan = db.scalars(select(Plan).where(Plan.name == "e2e")).one()
+    plan.data_limit_bytes, plan.data_period, plan.max_devices = 100_000_000, "month", None'
+report Start 0 0 >/dev/null
+check "the router reports 40 MB" "Accounting-Response" "$(report Interim-Update 60 40)"
+check "they are counted" "^counted 40$" "$(used 40)"
+check "the router hears how much is left" "Mikrotik-Total-Limit = 60000000" "$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' "$phone")"
+database stop >/dev/null 2>&1
+found=$(report Interim-Update 120 70)
+database start >/dev/null 2>&1
+check "a report while the database is away is taken" "Accounting-Response" "$found"
+check "and counted when the database is back" "^counted 70$" "$(used 70)"
+# A small router that listens for commands on 127.0.0.9:3799 and says yes to the first one.
+beside "$python" -I -c "
+import hashlib, socket
+secret = b'$token'
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
+    one.settimeout(60)
+    one.bind(('127.0.0.9', 3799))
+    asked, sender = one.recvfrom(4096)
+    right = asked[4:20] == hashlib.md5(asked[:4] + bytes(16) + asked[20:] + secret).digest()
+    head = bytes([asked[0] + 1, asked[1], 0, 20])
+    one.sendto(head + hashlib.md5(head + asked[4:20] + secret).digest(), sender)
+print('asked', asked[0], 'signed', right, 'for sara', b'e2e-sara' in asked)" >/tmp/er-e2e-router 2>&1 &
+router=$!
+sleep 1
+report Interim-Update 180 110 >/dev/null
+wait "$router" || true
+check "after 110 of 100 MB the router is told to disconnect" "^asked 40 signed True for sara True" "$(cat /tmp/er-e2e-router)"
+rm -f /tmp/er-e2e-router
+report Stop 181 110 >/dev/null
+check "and the next sign-in is refused" "Access-Reject" "$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' "$phone")"
+run "$people"'
+with system_session() as db:
+    db.scalars(select(Plan).where(Plan.name == "e2e")).one().data_limit_bytes = None
     db.scalars(select(User).where(User.username == "e2e-sara")).one().status = "disabled"'
 check "a disabled user is refused at once" "Access-Reject" "$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' "$phone")"
 

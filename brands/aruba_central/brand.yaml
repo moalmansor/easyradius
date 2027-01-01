@@ -12,5 +12,8 @@ features:   # yes = the vendor describes it, partial = with limits, no = not pos
 reply:
   speed_limit:
     - { attribute: Aruba-User-Role, value: "{plan_name}" }
+command:
+  port: 3799
+  identify: [User-Name, Calling-Station-Id]
 evidence:
   - { about: disconnect, source: "https://arubanetworking.hpe.com/techdocs/central/latest/content/nms/access-points/cfg/security/conf_auth_servers.htm" }

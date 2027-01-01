@@ -28,6 +28,8 @@ STATUS = {
     "site_in_use": 409,
     "list_changed": 409,
     "nothing_to_undo": 409,
+    "no_allowance": 409,
+    "nothing_used": 409,
     "preview_gone": 409,
     "no_answer": 503,
     "last_super_admin": 409,

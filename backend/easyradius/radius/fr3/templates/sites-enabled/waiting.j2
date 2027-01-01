@@ -1,0 +1,31 @@
+# Reports that came while the database was away. They are saved in the same order, with the time they waited.
+server waiting {
+	listen {
+		type = detail
+		filename = ${radacctdir}/waiting/detail
+		load_factor = 50
+		poll_interval = 2
+		retry_interval = 5
+		track = yes
+	}
+
+	preacct {
+		name_the_connection
+	}
+
+	accounting {
+		save_report
+		if (&control:Tmp-String-0 != "ok" && &control:Tmp-String-0 != "ignored") {
+			if ("%{sql:SELECT 1}" != "1") {
+				# Still away: the same report is tried again.
+				do_not_respond
+			}
+			save_report
+		}
+		if (&control:Tmp-String-0 != "ok" && &control:Tmp-String-0 != "ignored") {
+			# The database works, but refuses this one report. It must not hold up the others.
+			not_saved_reports
+		}
+		ok
+	}
+}

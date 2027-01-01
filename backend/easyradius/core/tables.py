@@ -116,3 +116,24 @@ def write_xlsx(rows: Sequence[Sequence[str]], *, right_to_left: bool = False) ->
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
+
+
+def write_sheet(rows: Sequence[Sequence[object]], *, right_to_left: bool = False) -> bytes:
+    """For reports: numbers stay numbers, so that people can add them up."""
+    import openpyxl
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    assert sheet is not None  # a new book has one sheet
+    sheet.sheet_view.rightToLeft = right_to_left
+    for row in rows:
+        sheet.append([v if isinstance(v, int | float) else safe_cell(v) for v in row])
+    for place in range(1, len(rows[0]) + 1):
+        sheet.cell(1, place).font = Font(bold=True)
+        sheet.column_dimensions[get_column_letter(place)].width = 22
+    sheet.freeze_panes = "A2"
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()

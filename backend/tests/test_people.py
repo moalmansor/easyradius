@@ -2,6 +2,7 @@
 
 import io
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import openpyxl
@@ -43,6 +44,15 @@ def items(kind: str, owner: str, profile: str = "mikrotik"):
         f"SELECT attribute, value FROM app.{kind}_reply_items WHERE {kind}_id = :o AND profile = :p ORDER BY position",
         o=owner, p=profile,
     )]  # fmt: skip
+
+
+def test_two_admins_make_plans_at_the_same_moment(boss, plans):
+    """It failed once: both plans got the same place in the list."""
+    others = [make_admin(boss, f"admin{n}@example.com", "admin") for n in range(5)]
+    with ThreadPoolExecutor(5) as together:
+        made = list(together.map(lambda n: others[n]("POST", "/plans", 201, name=f"Plan {n}"), range(5)))
+    assert len({p["id"] for p in made}) == 5
+    assert [p for (p,) in rows("SELECT priority FROM app.plans ORDER BY 1")] == list(range(1, 9))
 
 
 def test_add_and_change_a_user(boss, plans):

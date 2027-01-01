@@ -1,0 +1,12 @@
+# waiting: reports of the routers while the database is away. sites-enabled/waiting saves them later.
+# not-saved: a report that the database refused although it works. Kept for support, so that nothing is lost silently.
+{% for name in ("waiting", "not-saved") %}
+detail {{ name | replace("-", "_") }}_reports {
+	filename = ${radacctdir}/{{ name }}/detail
+	escape_filenames = no
+	permissions = 0600
+	header = "%t"
+	locking = yes
+	log_packet_header = yes
+}
+{% endfor %}

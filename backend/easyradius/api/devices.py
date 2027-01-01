@@ -86,6 +86,7 @@ class DeviceFields(Shape):
     site_id: UUID | None = None
     location_note: Text | None = None
     interim_seconds: Annotated[int, Field(ge=60, le=3600)] = 300
+    coa_port: Annotated[int, Field(ge=1, le=65535)] | None = None
 
 
 class DeviceNew(DeviceFields):
@@ -104,6 +105,7 @@ class DeviceChange(Shape):
     site_id: UUID | None = None
     location_note: Text | None = None
     interim_seconds: Annotated[int, Field(ge=60, le=3600)] | None = None
+    coa_port: Annotated[int, Field(ge=1, le=65535)] | None = None
     public_address_ok: bool = False
 
 
@@ -131,6 +133,8 @@ class DeviceInfo(BaseModel):
     last_seen_at: datetime | None
     last_problem_at: datetime | None
     vpn_looks_like_login: bool
+    coa_port: int | None
+    usual_coa_port: int
     features: dict[str, AbilityInfo]
 
 
@@ -310,7 +314,7 @@ def _status(d: Device) -> Literal["online", "quiet", "never", "password_wrong", 
 def show(who: Caller, d: Device, site: str | None = None) -> DeviceInfo:
     definition = access.brand_of(who.db, d.brand_key).definition
     model = definition.model(d.model)
-    special = definition.profiles()[d.profile][1].vpn_looks_like_login
+    special = definition.profiles()[d.profile].router_login.vpn_looks_like_login
     return DeviceInfo(
         id=d.id,
         brand=d.brand_key,
@@ -330,6 +334,8 @@ def show(who: Caller, d: Device, site: str | None = None) -> DeviceInfo:
         last_seen_at=d.last_seen_at,
         last_problem_at=d.last_problem_at,
         vpn_looks_like_login=special,
+        coa_port=d.coa_port,
+        usual_coa_port=definition.command_for(d.model).port,
         features=_abilities(definition, d.model, who.language),
     )
 
@@ -381,7 +387,7 @@ def create(data: DeviceNew, who: Manager) -> DeviceInfo:
     site = data.site_id or who.db.scalars(select(Site.id).order_by(Site.id).limit(1)).one()
     if who.db.get(Site, site) is None:
         raise AppError("not_found", field="site_id")
-    fields = data.model_dump(include={"kind", "name", "address", "location_note", "interim_seconds"})
+    fields = data.model_dump(include={"kind", "name", "address", "location_note", "interim_seconds", "coa_port"})
     device = Device(id=UUID(bytes=crypto.random_id()), tenant_id=who.tenant.id, site_id=site, **fields)
     _set_brand(who, device, data.brand, data.model)
     password = access.new_device_password()
@@ -426,7 +432,7 @@ def change(device_id: UUID, data: DeviceChange, who: Manager) -> DeviceInfo:
             device.when_server_down = None  # another router may behave differently
         _set_brand(who, device, brand, data.model)
     for name, value in given.items():
-        if value is not None or name == "location_note":
+        if value is not None or name in ("location_note", "coa_port"):
             setattr(device, name, value)
     _save(who)
     after = {k: v for k, v in show(who, device).model_dump(mode="json").items() if k in data.model_fields_set}

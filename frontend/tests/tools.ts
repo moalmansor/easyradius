@@ -24,6 +24,37 @@ export function command(...words: string[]): string {
   return execFileSync(program as string, [...first, ...words], { encoding: "utf8" }).trim();
 }
 
+/** Runs SQL on the server under test. */
+function sql(query: string): string {
+  const [program, ...first] = (
+    process.env.ER_DATABASE ??
+    "docker compose exec -T db psql -U postgres -d easyradius -v ON_ERROR_STOP=1 -qAt"
+  ).split(" ");
+  return execFileSync(program as string, [...first, "-c", query], { encoding: "utf8" }).trim();
+}
+
+/** What the first router reports about a connection: the same function that the login service calls. */
+export function connection(username: string, mac: string, gigabytes: number, minutes: number, end = false) {
+  const key = `${username}-${mac}`;
+  const [inside, outside] = [0.1, 0.9].map((part) => Math.round(gigabytes * part * 1e9));
+  sql(`SELECT radius.account(id::text, address, '${end ? "Stop" : "Interim-Update"}', '${key}', '${key}', '${username}', '${mac}',
+    '', 'Wireless-802.11', '', '192.168.88.${10 + (username.length % 200)}', ${minutes * 60}, ${inside}, ${outside},
+    '${end ? "User-Request" : ""}', 0) FROM app.devices WHERE name = 'Reception' ORDER BY created_at LIMIT 1`);
+}
+
+/** Two weeks of use, so that the charts have something to show. */
+export function pastUse(username: string) {
+  sql(`INSERT INTO radius.usage_hourly (subject_id, subject_kind, hour_start, device_id, tenant_id, site_id, plan_id, bytes_in, bytes_out, seconds)
+    SELECT u.id, 'user', date_trunc('hour', now()) - n * interval '1 hour', d.id, u.tenant_id, d.site_id, u.plan_id,
+      1e7 * (1 + n % 5), 1e7 * (4 + n * 7 % 31), 600
+    FROM app.users u, app.devices d, generate_series(1, 320) n WHERE u.username = '${username}' AND d.name = 'Reception' AND n % 3 > 0
+    ON CONFLICT DO NOTHING;
+    INSERT INTO radius.usage_daily (subject_id, subject_kind, day, site_id, plan_id, tenant_id, user_id, bytes_in, bytes_out, seconds, sessions)
+    SELECT u.id, 'user', current_date - n, d.site_id, u.plan_id, u.tenant_id, u.id, 3e7 * (1 + n % 4), 1e8 * (2 + n * 5 % 9), 7200, 3
+    FROM app.users u, app.devices d, generate_series(1, 13) n WHERE u.username = '${username}' AND d.name = 'Reception'
+    ON CONFLICT DO NOTHING`);
+}
+
 /** The 6-digit code of a code app (RFC 6238), made without the program under test. */
 export function code(secret: string, step = 0): string {
   let bits = "";

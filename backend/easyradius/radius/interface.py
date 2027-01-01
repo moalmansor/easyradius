@@ -65,7 +65,23 @@ class TryResult:
     seconds: int | None
 
 
+class CommandResult(StrEnum):
+    DONE = "done"
+    REFUSED = "refused"  # the router said no
+    NO_ANSWER = "no_answer"
+    FAILED = "failed"  # not sent at all
+
+
+@dataclass(frozen=True)
+class Commanded:
+    result: CommandResult
+    cause: str | None = None
+
+
 class RadiusServer(Protocol):
+    def send_command(
+        self, kind: str, address: str, port: int, secret: str, attributes: list[tuple[str, str]]
+    ) -> Commanded: ...
     def build_config(self, options: ServerOptions) -> dict[str, str]: ...
     def test_config(self, files: dict[str, str]) -> Applied: ...
     def apply(self, version: int, files: dict[str, str], system: SystemLogin) -> Applied: ...

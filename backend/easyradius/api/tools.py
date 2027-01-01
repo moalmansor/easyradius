@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
 
-from ..core import access, health, ratelimit, settings, system
+from ..core import access, health, ratelimit, settings, system, usage
 from ..core.audit import difference, record
 from ..core.cards import shown
 from ..core.db import system_session
@@ -51,6 +51,7 @@ class TestResult(BaseModel):
     plan: str | None
     down_kbps: int | None
     up_kbps: int | None
+    slowed: bool
     until: datetime | None
     sent: list[SentValue]
 
@@ -84,6 +85,9 @@ def _explain(who: Caller, data: TestLogin, accepted: bool, reason: str, seconds:
     plan = who.db.get(Plan, user.plan_id) if user and user.plan_id else None
     own = who.db.get(UserOverride, user.id) if user else None
     down, up = access.speeds(plan, own)
+    slow = bool(user and plan and plan.on_limit == "slow" and usage.allowance(who.db, user.id).state != "ok")
+    if slow and plan:
+        down, up = access.slow_speeds(plan, own)
     sent: list[SentValue] = []
     if accepted and user:
         profile = select(Device.profile).where(Device.id == data.device_id).scalar_subquery()
@@ -91,14 +95,15 @@ def _explain(who: Caller, data: TestLogin, accepted: bool, reason: str, seconds:
             text(
                 """SELECT attribute, value FROM (
                   SELECT 1 AS first, position, attribute, value FROM user_reply_items
-                    WHERE user_id = :u AND profile = :p
+                    WHERE user_id = :u AND profile = :p AND part = :part
                   UNION ALL SELECT 2, position, attribute, value FROM plan_reply_items WHERE plan_id = :plan
-                    AND profile = :p AND NOT :own) i ORDER BY first, position"""
+                    AND profile = :p AND part = :part AND NOT :own) i ORDER BY first, position"""
             ),
             {
                 "u": user.id,
                 "plan": plan.id if plan else None,
                 "own": own is not None,
+                "part": "slow" if slow else "normal",
                 "p": who.db.scalar(select(profile)) or "other",
             },
         )
@@ -112,6 +117,7 @@ def _explain(who: Caller, data: TestLogin, accepted: bool, reason: str, seconds:
         plan=plan.name if plan else None,
         down_kbps=down,
         up_kbps=up,
+        slowed=slow,
         until=datetime.now(UTC) + timedelta(seconds=seconds) if accepted and seconds else None,
         sent=sent,
     )
@@ -189,14 +195,6 @@ class Notice(BaseModel):
     opened_at: datetime
 
 
-class Numbers(BaseModel):
-    users: int
-    online: int
-    failed_today: int
-    routers: int
-    routers_online: int
-
-
 @router.get("/alerts", tags=["Overview"])
 def read_alerts(who: Viewer) -> list[Notice]:
     rows = who.db.scalars(select(Alert).where(Alert.resolved_at.is_(None)).order_by(Alert.opened_at.desc()).limit(20))
@@ -212,25 +210,6 @@ def resolve(alert_id: UUID, who: Tester) -> Done:
     alert.resolved_at = datetime.now(UTC)
     record(who.db, who.actor, who.tenant.id, "alert.resolved", "alert", alert.id, alert.alert_key)
     return Done()
-
-
-@router.get("/dashboard", tags=["Overview"])
-def dashboard(who: Viewer) -> Numbers:
-    row = who.db.execute(
-        text(
-            """SELECT
-              (SELECT count(*) FROM users WHERE kind = 'person' AND deleted_at IS NULL),
-              (SELECT count(*) FROM radius.radacct s LEFT JOIN devices d ON d.id = s.device_id WHERE s.tenant_id = :t
-                 AND radius.is_online(s.acctstoptime, s.acctupdatetime, d.interim_seconds)),
-              (SELECT count(*) FROM radius.login_events WHERE tenant_id = :t AND NOT accepted AND source = 'radius'
-                 AND at >= date_trunc('day', now() AT TIME ZONE :z) AT TIME ZONE :z),
-              (SELECT count(*) FROM devices WHERE deleted_at IS NULL),
-              (SELECT count(*) FROM devices WHERE deleted_at IS NULL AND last_seen_at > now() - interval '15 minutes'
-                 AND last_problem IS NULL)"""
-        ),
-        {"t": who.tenant.id, "z": who.tenant.time_zone},
-    ).one()
-    return Numbers(users=row[0], online=row[1], failed_today=row[2], routers=row[3], routers_online=row[4])
 
 
 # ---------------------------------------------------------------- setup wizard

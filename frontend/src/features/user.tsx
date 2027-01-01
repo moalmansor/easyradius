@@ -9,8 +9,10 @@ import { Facts, Loaded, Table, useGet } from "../components/lists";
 import { Modal, useChange, useHelpers } from "../components/overlays";
 import { useTitle } from "../components/shell";
 import { api, type Changed, type Limits, type LoginEvent, type PersonDetails, type Plan } from "../lib/api";
-import { useFormat, useMany } from "../lib/format";
+import { useFormat, useMany, useTime } from "../lib/format";
+import { type Outcome, useTold } from "./live";
 import { Reason } from "./reasons";
+import { UsageCards, UsageDays, UserConnections, useUsage } from "./usage";
 import { ExtendField, isolate, nameOf, PasswordShown, PersonForm, PersonState, undo } from "./users";
 
 const REFRESH = ["users", "user", "dashboard", "plans"];
@@ -37,6 +39,45 @@ function Details({ person }: { person: PersonDetails }) {
   useTitle(nameOf(person));
   const logins = useGet<LoginEvent[]>(["user", person.id, "logins"], `/users/${person.id}/logins`);
 
+  const usage = useUsage(person.id);
+  const control = useMay("sessions.control");
+  const { tell, box } = useTold();
+  const give = useChange({
+    run: (body: object | null) =>
+      api<Changed>(
+        "POST",
+        `/users/${person.id}/${body ? "add-allowance" : "reset-usage"}`,
+        body ?? undefined,
+      ),
+    done: t("common.saved"),
+    undo,
+    refresh: REFRESH,
+  });
+  const cut = useChange({
+    run: () => api<{ results: { result: Outcome }[] }>("POST", `/users/${person.id}/disconnect`),
+    refresh: [...REFRESH, "sessions"],
+    after: ({ results }) => {
+      const worst = results.find((r) => !["done", "over"].includes(r.result)) ?? results[0];
+      tell(worst?.result ?? "over", "disconnect");
+    },
+  });
+  const askCut = async () => {
+    const question = {
+      title: t("live.disconnectTitle", { name }),
+      text: t("live.disconnectText"),
+      button: t("live.disconnect"),
+      danger: true,
+    };
+    if (await confirm(question)) cut.mutate(undefined);
+  };
+  const askReset = async () => {
+    const question = {
+      title: t("usage.resetTitle", { name }),
+      text: t("usage.resetText"),
+      button: t("usage.reset"),
+    };
+    if (await confirm(question)) give.mutate(null);
+  };
   const act = useChange({
     run: (action: string) =>
       api<Changed>("POST", "/users/bulk", { action, ids: [person.id], confirm: 1 }).then((r) => ({
@@ -74,11 +115,35 @@ function Details({ person }: { person: PersonDetails }) {
         back={{ to: "/users", label: t("menu.users") }}
         title={<bdi>{nameOf(person)}</bdi>}
         text={<PersonState person={person} />}
-        action={manage && <Button onClick={() => setOpen("edit")}>{t("common.edit")}</Button>}
+        action={
+          <>
+            {control && person.online && (
+              <Button busy={cut.isPending} onClick={askCut}>
+                {t("usage.disconnectNow")}
+              </Button>
+            )}
+            {manage && <Button onClick={() => setOpen("edit")}>{t("common.edit")}</Button>}
+          </>
+        }
       />
       {(support || manage) && (
         <div className="mb-4 flex flex-wrap gap-2">
           <Button onClick={() => setOpen("password")}>{t("users.resetPassword")}</Button>
+          {usage.data && usage.data.data.limit !== null && (
+            <Button busy={give.isPending} onClick={() => give.mutate({ bytes: 1_000_000_000 })}>
+              {t("usage.addData")}
+            </Button>
+          )}
+          {usage.data && usage.data.time.limit !== null && (
+            <Button busy={give.isPending} onClick={() => give.mutate({ seconds: 3600 })}>
+              {t("usage.addTime")}
+            </Button>
+          )}
+          {usage.data && (usage.data.data.limit !== null || usage.data.time.limit !== null) && (
+            <Button busy={give.isPending} onClick={askReset}>
+              {t("usage.reset")}
+            </Button>
+          )}
           {person.expires_at && <Button onClick={() => setOpen("extend")}>{t("users.extend")}</Button>}
           {manage &&
             (stopped ? (
@@ -103,8 +168,9 @@ function Details({ person }: { person: PersonDetails }) {
         </div>
       )}
       <div className="mb-4 empty:hidden">
-        <ErrorBox error={act.error} />
+        <ErrorBox error={act.error ?? give.error ?? cut.error} />
       </div>
+      <Loaded query={usage}>{(data) => <UsageCards usage={data} />}</Loaded>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("users.about")}>
           <Facts
@@ -140,6 +206,8 @@ function Details({ person }: { person: PersonDetails }) {
           <MethodsCard person={person} />
         </div>
       </div>
+      {usage.data && <UsageDays usage={usage.data} />}
+      <UserConnections id={person.id} />
       <h2 className="mt-8 mb-3 text-xl leading-7 font-semibold">{t("users.logins")}</h2>
       <Loaded query={logins}>
         {(rows) =>
@@ -174,6 +242,7 @@ function Details({ person }: { person: PersonDetails }) {
           )
         }
       </Loaded>
+      {box}
       <Modal open={open === "edit"} title={t("users.edit")} onClose={() => setOpen(null)}>
         <PersonForm person={person} done={() => setOpen(null)} />
       </Modal>
@@ -229,6 +298,7 @@ const optional = (name: string, value: ReactNode): [string, ReactNode][] => (val
 function LimitsCard({ person, onEdit }: { person: PersonDetails; onEdit?: () => void }) {
   const { t } = useTranslation();
   const format = useFormat();
+  const time = useTime();
   const plans = useGet<Plan[]>(["plans"], "/plans");
   const plan = plans.data?.find((p) => p.id === person.plan_id);
   const { limits } = person;
@@ -262,6 +332,20 @@ function LimitsCard({ person, onEdit }: { person: PersonDetails; onEdit?: () => 
             limits.unlimited.includes("devices"),
             plan?.max_devices,
             format.number,
+          ),
+          line(
+            "data",
+            limits.data_limit_bytes,
+            limits.unlimited.includes("data"),
+            plan?.data_limit_bytes,
+            format.bytes,
+          ),
+          line(
+            "time",
+            limits.time_limit_seconds,
+            limits.unlimited.includes("time"),
+            plan?.time_limit_seconds,
+            time,
           ),
         ]}
       />
@@ -360,16 +444,29 @@ function LimitsForm({ person, done }: { person: PersonDetails; done: () => void 
     refresh: ["user"],
     after: done,
   });
-  const free = (name: "speed" | "devices") => ({
+  const EMPTY = {
+    speed: { down_kbps: null, up_kbps: null },
+    devices: { max_devices: null },
+    data: { data_limit_bytes: null },
+    time: { time_limit_seconds: null },
+  };
+  const free = (name: keyof typeof EMPTY) => ({
     checked: data.unlimited.includes(name),
     onChange: (on: boolean) =>
       setData({
         ...data,
-        ...(on && (name === "speed" ? { down_kbps: null, up_kbps: null } : { max_devices: null })),
+        ...(on && EMPTY[name]),
         unlimited: on ? [...data.unlimited, name] : data.unlimited.filter((v) => v !== name),
       }),
   });
-  const none: Limits = { down_kbps: null, up_kbps: null, max_devices: null, unlimited: [] };
+  const none: Limits = {
+    down_kbps: null,
+    up_kbps: null,
+    max_devices: null,
+    data_limit_bytes: null,
+    time_limit_seconds: null,
+    unlimited: [],
+  };
   const own = JSON.stringify(person.limits) !== JSON.stringify(none);
   return (
     <Form
@@ -377,7 +474,7 @@ function LimitsForm({ person, done }: { person: PersonDetails; done: () => void 
       button={t("common.save")}
       busy={save.isPending}
       error={save.error}
-      fields={["down_kbps", "up_kbps", "max_devices"]}
+      fields={["down_kbps", "up_kbps", "max_devices", "data_limit_bytes", "time_limit_seconds"]}
       extra={
         own && (
           <Button onClick={() => save.mutate(none)} busy={save.isPending}>
@@ -423,6 +520,34 @@ function LimitsForm({ person, done }: { person: PersonDetails; done: () => void 
           empty={t("limits.asPlan")}
           value={data.max_devices}
           onChange={(value) => setData({ ...data, max_devices: value })}
+        />
+      )}
+      <CheckField label={t("limits.noDataLimit")} help="no_data_limit" name="data" {...free("data")} />
+      {!data.unlimited.includes("data") && (
+        <NumberField
+          label={t("plans.data")}
+          help="own_data"
+          name="data_limit_bytes"
+          unit="GB"
+          factor={1_000_000_000}
+          error={save.error}
+          empty={t("limits.asPlan")}
+          value={data.data_limit_bytes}
+          onChange={(value) => setData({ ...data, data_limit_bytes: value })}
+        />
+      )}
+      <CheckField label={t("limits.noTimeLimit")} help="no_time_limit" name="time" {...free("time")} />
+      {!data.unlimited.includes("time") && (
+        <NumberField
+          label={t("plans.time")}
+          help="own_time"
+          name="time_limit_seconds"
+          unit={t("duration.names.hours")}
+          factor={3600}
+          error={save.error}
+          empty={t("limits.asPlan")}
+          value={data.time_limit_seconds}
+          onChange={(value) => setData({ ...data, time_limit_seconds: value })}
         />
       )}
     </Form>

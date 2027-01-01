@@ -266,3 +266,43 @@ def test_password_hiding_matches_the_standard():
     authenticator = bytes.fromhex("0f403f9473978057bd83d5cb98f4227a")
     hidden = probe._hide(b"arctangent", b"xyzzy5461", authenticator)
     assert hidden.hex() == "0dbe708d93d413ce3196e43f782a0aee"
+
+
+# ---------------------------------------------------------------- commands to routers
+COMMAND = {
+    "address": "192.0.2.1", "port": 3799, "secret": "a-shared-password-1", "kind": "disconnect",
+    "attributes": [["User-Name", "sara"]],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"address": "router.example.com"}, {"address": None}, {"port": 0}, {"port": "3799"}, {"port": True},
+        {"secret": "a\nb"}, {"secret": ""}, {"kind": "auth"}, {"kind": "-f/etc/shadow"}, {"attributes": []},
+        {"attributes": [["User-Name"]]}, {"attributes": [["User-Name = x\nFoo", "x"]]},
+        {"attributes": [["User-Name", "x\nFilter-Id = 'y'"]]}, {"attributes": [["User-Name", 5]]},
+        {"attributes": [["User-Name", "x" * 251]]}, {"attributes": [["User-Name", "x"]] * 41},
+    ],
+)  # fmt: skip
+def test_strange_commands_are_refused(helper, wrong):
+    with pytest.raises(Refused):
+        helper.device_command(COMMAND | wrong)
+
+
+def test_command_hides_the_password_and_keeps_quotes(helper, monkeypatch):
+    seen = {}
+
+    def run(*command: str, given: str) -> subprocess.CompletedProcess[str]:
+        seen["command"], seen["given"] = command, given
+        seen["request"] = Path(command[command.index("-f") + 1]).read_text(encoding="utf-8")
+        seen["mode"] = Path(command[command.index("-f") + 1]).parent.stat().st_mode & 0o777
+        return subprocess.CompletedProcess(command, 0, "Sent Disconnect-Request Id 1", "")
+
+    monkeypatch.setattr(agent_actions, "run", run)
+    answer = helper.device_command(COMMAND | {"attributes": [["User-Name", "o'neil\\"]]})
+    assert answer == {"result": "no_answer", "cause": None}
+    assert COMMAND["secret"] not in " ".join(seen["command"]) + seen["request"]
+    assert seen["given"] == COMMAND["secret"] + "\n"
+    assert seen["request"] == "User-Name = 'o\\'neil\\\\'\n" and seen["mode"] == 0o700
+    assert not list(helper.state.glob(".command-*"))

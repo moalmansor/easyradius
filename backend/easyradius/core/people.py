@@ -95,9 +95,14 @@ def undo(db: Session, operation: UUID) -> BulkOperation:
     made = [UUID(i) for i in row.undo_data["created"]]
     for user in db.scalars(select(User).where(User.id.in_(made))):
         user.deleted_at = datetime.now(UTC)
+    if row.undo_data.get("adjustments"):
+        from . import usage
+
+        usage.take_back(db, row.undo_data["adjustments"], row.undo_data["people"])
     row.status, row.undo_data = "undone", None
     flush_or_taken(db)
     access.write_user_answers(db, ids)
+    access.check_connections(db, ids + made)
     return row
 
 

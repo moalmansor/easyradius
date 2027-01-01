@@ -67,8 +67,33 @@ class Item(_Strict):
         return self
 
 
+class DataItem(_Strict):
+    """How much data is left, so that the router itself stops at the exact byte. Filled in at the sign-in, by SQL."""
+
+    attribute: Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9-]{1,80}$")]
+    value: Annotated[str, StringConstraints(pattern=r"^\{data_left( (%|//) [1-9][0-9]{0,17})?\}$")]
+    max: Annotated[int, Field(ge=1)] | None = None  # with more left than this, the router can't count it
+
+    @model_validator(mode="after")
+    def no_rights(self) -> DataItem:
+        if _RIGHTS.match(self.attribute):
+            raise ValueError(f"{self.attribute} could give rights on the router itself")
+        return self
+
+
 class Reply(_Strict):
     speed_limit: list[Item] = []
+    data_limit: list[DataItem] = []
+
+
+Identify = Literal["User-Name", "Acct-Session-Id", "Framed-IP-Address", "NAS-IP-Address", "Calling-Station-Id"]
+
+
+class Command(_Strict):
+    """Disconnect and Change speed now: where the router listens, and how it recognizes the connection."""
+
+    port: Annotated[int, Field(ge=1, le=65535)] = 3799
+    identify: Annotated[list[Identify], Field(min_length=1)] = ["User-Name", "Acct-Session-Id"]
 
 
 class RouterLogin(_Strict):
@@ -81,11 +106,19 @@ class Model(_Strict):
     features: dict[Feature, Ability] = {}
     reply: Reply | None = None
     router_login: RouterLogin | None = None
+    command: Command | None = None
 
 
 class Evidence(_Strict):
     about: str
     source: Annotated[str, StringConstraints(pattern=r"^https://")]
+
+
+class Profile(BaseModel):
+    reply: Reply
+    router_login: RouterLogin
+    can_disconnect: bool
+    can_change_speed: bool
 
 
 class Definition(_Strict):
@@ -99,6 +132,7 @@ class Definition(_Strict):
     features: dict[Feature, Ability]
     reply: Reply
     router_login: RouterLogin = RouterLogin()
+    command: Command = Command()
     models: list[Model] = []
     evidence: list[Evidence] = []
 
@@ -115,15 +149,32 @@ class Definition(_Strict):
     def profile(self, model: str | None) -> str:
         """Routers with the same profile get the same answers."""
         found = self.model(model)
-        own = found is not None and (found.reply is not None or found.router_login is not None)
+        own = found is not None and (
+            found.reply is not None
+            or found.router_login is not None
+            or bool({"disconnect", "change_speed_now"} & set(found.features))
+        )
         return f"{self.key}/{model}" if own else self.key
 
-    def profiles(self) -> dict[str, tuple[Reply, RouterLogin]]:
-        found = {self.key: (self.reply, self.router_login)}
+    def profiles(self) -> dict[str, Profile]:
+        found = {self.key: self._profile(None)}
         for model in self.models:
             if (key := self.profile(model.key)) != self.key:
-                found[key] = (model.reply or self.reply, model.router_login or self.router_login)
+                found[key] = self._profile(model)
         return found
+
+    def _profile(self, model: Model | None) -> Profile:
+        can = self.abilities(model.key if model else None)
+        return Profile(
+            reply=(model and model.reply) or self.reply,
+            router_login=(model and model.router_login) or self.router_login,
+            can_disconnect=can["disconnect"].support != "no",
+            can_change_speed=can["change_speed_now"].support != "no",
+        )
+
+    def command_for(self, model: str | None) -> Command:
+        found = self.model(model)
+        return (found.command if found else None) or self.command
 
     def abilities(self, model: str | None) -> dict[Feature, Ability]:
         found = self.model(model)

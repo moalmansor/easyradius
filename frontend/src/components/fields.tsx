@@ -4,6 +4,7 @@ import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, us
 import { useTranslation } from "react-i18next";
 import type { ApiError } from "../lib/api";
 import { UNITS, useDuration } from "../lib/format";
+import { LANGUAGES } from "../lib/i18n";
 import { strength } from "../lib/strength";
 
 /** "What is this?": opens with a click, a tap or the keyboard. Every setting has one (checked by a test). */
@@ -347,14 +348,15 @@ export function NoteField({
   name,
   value,
   onChange,
-}: Common & { value: string; onChange: (value: string) => void }) {
+  rows = 3,
+}: Common & { value: string; onChange: (value: string) => void; rows?: number }) {
   return (
     <Field label={label} help={help} hint={hint} error={messageFor(error, name)}>
       {(a) => (
         <textarea
           name={name}
           dir="auto"
-          rows={3}
+          rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           {...a}
@@ -557,4 +559,13 @@ export function FileField({
       )}
     </Field>
   );
+}
+
+/** Each language in its own words, also for a screen reader. */
+export function LanguageOptions() {
+  return Object.entries(LANGUAGES).map(([code, name]) => (
+    <option key={code} value={code} lang={code}>
+      {name}
+    </option>
+  ));
 }

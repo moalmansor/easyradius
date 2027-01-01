@@ -12,9 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from ..core import access
 from ..core.audit import difference, record
 from ..core.errors import AppError
-from ..core.models import Brand, Device, Plan, PlanHours, User, VoucherBatch
+from ..core.models import Brand, Device, Plan, PlanHours, Tenant, User, VoucherBatch
 from .deps import Caller, needs
-from .schemas import DevicesAtOnce, Done, Kbps, Name, Seconds, Shape, Text
+from .schemas import Bytes, DevicesAtOnce, Done, Kbps, Name, Seconds, Shape, Text
 
 router = APIRouter(prefix="/plans", tags=["Plans"])
 Viewer = Annotated[Caller, Depends(needs("plans.view"), scope="function")]
@@ -48,9 +48,28 @@ class PlanFields(Shape):
     down_kbps: Kbps | None = None
     up_kbps: Kbps | None = None
     max_devices: DevicesAtOnce | None = None
+    data_limit_bytes: Bytes | None = None
+    data_period: Literal["day", "week", "month", "total"] = "month"
+    time_limit_seconds: Seconds | None = None
+    time_period: Literal["day", "month", "total"] = "day"
+    reset_day: Annotated[int, Field(ge=1, le=31)] = 1
+    reset_weekday: Weekday = 1
+    reset_hour: Annotated[int, Field(ge=0, le=23)] = 0
+    on_limit: Literal["block", "slow"] = "block"
+    slow_down_kbps: Kbps | None = None
+    slow_up_kbps: Kbps | None = None
     valid_for_seconds: Seconds | None = None
     valid_from: Literal["first_login", "creation"] = "first_login"
     hours: Annotated[list[Hours], Field(max_length=14)] = Field(default_factory=list)
+
+
+ALWAYS = {k for k, f in PlanFields.model_fields.items() if f.default is not None}  # never empty
+
+
+def _slow_needs_speeds(data: PlanFields | Plan) -> None:
+    """Checked after a change is put together with what was saved before."""
+    if data.on_limit == "slow" and not (data.slow_down_kbps and data.slow_up_kbps):
+        raise AppError("slow_speed_missing", field="slow_down_kbps" if not data.slow_down_kbps else "slow_up_kbps")
 
 
 class PlanNew(PlanFields):
@@ -90,6 +109,8 @@ class Support(BaseModel):
     brand: str
     name: str
     support: str
+    disconnect: str
+    change_speed: str
     routers: int
 
 
@@ -127,7 +148,11 @@ def _info(who: Caller, plan: Plan, users: int) -> PlanInfo:
         users=users,
         created_at=plan.created_at,
         hours=_hours(who, plan),
-        **{k: getattr(plan, k) for k in PlanFields.model_fields if k != "hours"},
+        **{
+            k: v
+            for k in PlanFields.model_fields
+            if k != "hours" and ((v := getattr(plan, k)) is not None or k not in ALWAYS)
+        },
     )
 
 
@@ -159,6 +184,9 @@ def _make_default(who: Caller, plan: Plan) -> None:
 
 def add_plan(who: Caller, data: PlanNew) -> Plan:
     """The name must be free before anything is written, so that the answer names the right field."""
+    _slow_needs_speeds(data)
+    # Two admins at the same moment: one waits for the other, so that each plan gets its own place in the list.
+    who.db.execute(select(Tenant.id).where(Tenant.id == who.tenant.id).with_for_update(key_share=True))
     first = not who.db.scalar(select(Plan.id).where(Plan.archived_at.is_(None)).limit(1))
     place = (who.db.scalar(select(func.max(Plan.priority))) or 0) + 1
     fields = data.model_dump(exclude={"hours", "is_default"})
@@ -211,7 +239,9 @@ def change(plan_id: UUID, data: PlanChange, who: Manager) -> PlanInfo:
     if given.get("name", plan.name) is None:
         given.pop("name")
     for name, value in given.items():
-        setattr(plan, name, value)
+        if value is not None or name not in ALWAYS:
+            setattr(plan, name, value)
+    _slow_needs_speeds(plan)
     if "hours" in data.model_fields_set:
         _set_hours(who, plan, data.hours)
     plan.updated_at = datetime.now(UTC)
@@ -255,6 +285,7 @@ def remove(plan_id: UUID, data: Remove, who: Manager) -> Done:
         moved = list(who.db.scalars(members))
         who.db.execute(update(VoucherBatch).where(VoucherBatch.plan_id == plan.id).values(plan_id=other.id))
         access.write_user_answers(who.db, moved)
+        access.check_connections(who.db, moved)
     plan.archived_at = datetime.now(UTC)
     record(who.db, who.actor, who.tenant.id, "plan.deleted", "plan", plan.id, plan.name)
     return Done()
@@ -276,6 +307,15 @@ def device_support(plan_id: UUID, who: Viewer) -> list[Support]:
         definition = access.brand_of(who.db, row.key).definition
         chosen = definition.model(model)
         name = chosen.name if chosen else definition.name
-        support = definition.abilities(model)["speed_limit"].support
-        found.append(Support(brand=row.key, name=name, support=support, routers=count))
+        can = definition.abilities(model)
+        found.append(
+            Support(
+                brand=row.key,
+                name=name,
+                support=can["speed_limit"].support,
+                disconnect=can["disconnect"].support,
+                change_speed=can["change_speed_now"].support,
+                routers=count,
+            )
+        )
     return found
