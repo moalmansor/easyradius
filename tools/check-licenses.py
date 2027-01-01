@@ -15,6 +15,7 @@ GOOD = {
 OLD_NAMES = {  # packages that don't use the short names yet
     "GNU Lesser General Public License v3 (LGPLv3)": "LGPL-3.0-only",
     "MIT License": "MIT", "Apache Software License": "Apache-2.0", "BSD License": "BSD", "Apache 2.0": "Apache-2.0",
+    "Apache License 2.0": "Apache-2.0",
     "ISC License (ISCL)": "ISC", "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0", "The Unlicense (Unlicense)": "Unlicense",
     "Python Software Foundation License": "PSF-2.0",
 }  # fmt: skip
