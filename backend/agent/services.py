@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import time
 from collections import deque
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import IO, Protocol
 
 RADIUS = "freeradius"
@@ -25,6 +27,7 @@ def run(*command: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
 
 
 LOG = "/var/log/freeradius/radius.log"
+REPORTS = Path("/var/log/freeradius/radacct")
 # The line must start like this, so that a user name inside another message cannot pretend to be one.
 _WRONG_PASSWORD = re.compile(
     r"^(?P<at>\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}) : \w+: (?:\(\d+\) +)?"
@@ -78,10 +81,19 @@ class Container:
 
     def __init__(self, config_dir: str) -> None:
         self.command = ["freeradius", "-f", "-l", "stdout", "-d", config_dir]
+        self._own_reports()
         self.process: subprocess.Popen[bytes] | None = None
         self.lock = threading.Lock()
         self.lines: deque[str] = deque(maxlen=5000)
         threading.Thread(target=self._keep_running, daemon=True).start()
+
+    @staticmethod
+    def _own_reports() -> None:
+        """A new Docker volume belongs to root, but FreeRADIUS keeps reports there while the database is away."""
+        REPORTS.mkdir(parents=True, exist_ok=True)
+        for path in (REPORTS, *REPORTS.rglob("*")):
+            shutil.chown(path, RADIUS_USER, RADIUS_USER, follow_symlinks=False)
+        REPORTS.chmod(0o750)
 
     def _start(self) -> None:
         self.process = subprocess.Popen(  # noqa: S603

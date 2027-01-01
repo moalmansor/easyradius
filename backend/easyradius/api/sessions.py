@@ -229,7 +229,8 @@ def logins(
             "(coalesce(e.username, '') || ' ' || coalesce(u.full_name, '') || ' ' || coalesce(e.mac, '')) ILIKE :q"
         )
     if result != "all":
-        where.append("e.accepted" if result == "ok" else "NOT e.accepted")
+        # A failed try of the test page is no problem of a person. The dashboard doesn't count it either.
+        where.append("e.accepted" if result == "ok" else "NOT e.accepted AND e.source = 'radius'")
     where += (
         ["e.reason_code = :reason"] * bool(reason) + ["e.at >= :since"] * bool(since) + ["e.at < :until"] * bool(until)
     )
