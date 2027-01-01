@@ -17,13 +17,16 @@ from ..core.db import system_session
 from ..core.errors import AppError
 from ..core.models import Address, Device, RouterStep, Site, UnknownDevice
 from ..radius import brands
-from .deps import Caller, needs
+from .deps import ROUTER_PASSWORDS, Caller, needs
 from .schemas import Done, Language, Name, Shape, Text
 
 router = APIRouter()
 Viewer = Annotated[Caller, Depends(needs("devices.view"), scope="function")]
 Manager = Annotated[Caller, Depends(needs("devices.manage"), scope="function")]
 ManagerAgain = Annotated[Caller, Depends(needs("devices.manage", password_again=True), scope="function")]
+SeesPasswords = Annotated[
+    Caller, Depends(needs("devices.manage", password_again=True, within=ROUTER_PASSWORDS), scope="function")
+]
 Checker = Annotated[Caller, Depends(needs("tools.use"), scope="function")]
 SiteManager = Annotated[Caller, Depends(needs("sites.manage"), scope="function")]
 DOWN = Literal["refuse", "known_devices", "everyone"]
@@ -150,8 +153,11 @@ class Section(BaseModel):
 
 
 class Guide(BaseModel):
+    """After `visible_seconds` the page hides the password until the admin types their own again."""
+
     brand: str
     password: str
+    visible_seconds: int
     server_address: str
     sections: list[Section]
 
@@ -487,9 +493,12 @@ def _sections(who: Caller, device: Device, language: str, values: dict[str, obje
 
 
 @router.get("/devices/{device_id}/guide", tags=["Routers"])
-def read_guide(device_id: UUID, who: Manager, language: Annotated[Language | None, Query()] = None) -> Guide:
-    """Every step for this brand, with this server's address and the password of this router filled in."""
+def read_guide(device_id: UUID, who: SeesPasswords, language: Annotated[Language | None, Query()] = None) -> Guide:
+    """Every step for this brand, with this server's address and the password of this router filled in.
+
+    The admin must have typed their own password in the last 15 minutes of this session. Each view is recorded."""
     device = find(who, device_id)
+    typed = who.session.reauthenticated_at or datetime.now(UTC)
     password = access.device_password(device)
     with system_session() as db:
         address = system.server_address(db)
@@ -504,6 +513,7 @@ def read_guide(device_id: UUID, who: Manager, language: Annotated[Language | Non
     return Guide(
         brand=show(who, device).brand_name,
         password=password,
+        visible_seconds=max(0, int((typed + ROUTER_PASSWORDS - datetime.now(UTC)).total_seconds())),
         server_address=address,
         sections=[s for s in sections if s.key != "server_down"],
     )

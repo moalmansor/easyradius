@@ -12,17 +12,17 @@ Every requirement of [the specification](specification.md) has its own numbered 
 | Phase | Name | Lines | Verified | Not started |
 |---|---|---|---|---|
 | [0](https://github.com/moalmansor/easyradius/milestone/1) | Architecture, data model and design | 24 | 24 | 0 |
-| [1](https://github.com/moalmansor/easyradius/milestone/2) | Foundation and one-click installer | 105 | 95 | 0 |
-| [2](https://github.com/moalmansor/easyradius/milestone/3) | Setup wizard and core management | 105 | 105 | 0 |
+| [1](https://github.com/moalmansor/easyradius/milestone/2) | Foundation and one-click installer | 105 | 96 | 0 |
+| [2](https://github.com/moalmansor/easyradius/milestone/3) | Setup wizard and core management | 106 | 106 | 0 |
 | [3](https://github.com/moalmansor/easyradius/milestone/4) | Sessions, allowances and dashboard | 42 | 0 | 42 |
 | [3.5](https://github.com/moalmansor/easyradius/milestone/5) | Pilot | 2 | 0 | 2 |
 | [4](https://github.com/moalmansor/easyradius/milestone/6) | Secure Wi-Fi and directories | 59 | 0 | 59 |
 | [5a](https://github.com/moalmansor/easyradius/milestone/7) | Guests and self-service | 24 | 0 | 24 |
 | [5b](https://github.com/moalmansor/easyradius/milestone/10) | Devices and networks | 84 | 0 | 84 |
-| [6](https://github.com/moalmansor/easyradius/milestone/8) | Operations | 52 | 0 | 52 |
+| [6](https://github.com/moalmansor/easyradius/milestone/8) | Operations | 53 | 0 | 53 |
 | [7](https://github.com/moalmansor/easyradius/milestone/9) | Hardening and release | 12 | 0 | 12 |
 | later | Optional, after 1.0.0 | 6 | 0 | 6 |
-| **All** | | **515** | **224** | **281** |
+| **All** | | **517** | **226** | **282** |
 
 ## Goal and success test (top of the specification)
 
@@ -388,7 +388,7 @@ Every requirement of [the specification](specification.md) has its own numbered 
 | S5-53 | Dashboard installable on a phone (PWA), with notifications for important alerts | 6 | not started | [A8.13](architecture.md#813-installable-app) | — | — | [76](https://github.com/moalmansor/easyradius/issues/76) |
 | S5-54 | Demo mode with sample data, cleared with one click | 6 | not started | [A8.10](architecture.md#810-demo-mode), [L01](design/layouts/README.md#l01-wizard-1-welcome) | — | — | [77](https://github.com/moalmansor/easyradius/issues/77) |
 | S5-55 | Arabic interface shows Arabic or Western digits (admin's choice) | 1 | verified | [A8.12](architecture.md#812-languages), [A5.1](architecture.md#51-organizations-admins-and-access) | [format.ts](../frontend/src/lib/format.ts) | [lib.test](../frontend/src/lib/lib.test.ts), [browser tests](../frontend/tests) | [8](https://github.com/moalmansor/easyradius/issues/8) |
-| S5-56 | User guide and in-app help in English and Arabic | 1+ | done | [A8.18](architecture.md#818-in-app-help), [A1.4](architecture.md#14-folder-structure) | [user guide](guides/user-guide.md), [locales](../frontend/src/locales) | [text tests](../frontend/src/texts.test.ts), `tools/check-docs.py`, native review still open | [8](https://github.com/moalmansor/easyradius/issues/8) |
+| S5-56 | User guide and in-app help in English and Arabic | 1+ | verified | [A8.18](architecture.md#818-in-app-help), [A1.4](architecture.md#14-folder-structure) | [user guide](guides/user-guide.md), [locales](../frontend/src/locales) | [text tests](../frontend/src/texts.test.ts), `tools/check-docs.py`, Arabic reviewed and approved by the owner, a native speaker, on 1 January 2027 | [8](https://github.com/moalmansor/easyradius/issues/8) |
 | S5-57 | "What this system can and can't do" help page, with notes in the right places | 2 | verified | [A8.18](architecture.md#818-in-app-help), [page-map](design/page-map.md) | [limits page](design/limits-page.md), [locales](../frontend/src/locales) | [all pages, browser](../frontend/tests/signed-in.spec.ts), [text tests](../frontend/src/texts.test.ts) | [36](https://github.com/moalmansor/easyradius/issues/36) |
 | S5-58 | Explains: it decides who connects; it doesn't block websites or filter content | 2 | verified | [A8.18](architecture.md#818-in-app-help), [A5.3](architecture.md#53-plans-brands-and-network-devices) | [limits page](design/limits-page.md), [locales](../frontend/src/locales) | [all pages, browser](../frontend/tests/signed-in.spec.ts), [text tests](../frontend/src/texts.test.ts) | [36](https://github.com/moalmansor/easyradius/issues/36) |
 | S5-59 | DNS filtering profile per plan, where the router supports it (the specification marks it "optional later") | later | not started | [ADR 0013](decisions/0013-dns-filter-later.md) | — | — | [85](https://github.com/moalmansor/easyradius/issues/85) |
@@ -593,3 +593,5 @@ Every requirement of [the specification](specification.md) has its own numbered 
 | SX-119 | Data model changed for G1: named networks with a number per site | 0 | verified | [A3.21](architecture.md#321-networks-with-a-number-per-site), [A5.3](architecture.md#53-plans-brands-and-network-devices), [ADR 0018](decisions/0018-named-networks.md) | [architecture 3.21](architecture.md#321-networks-with-a-number-per-site), [data model](data-model.sql) | Tried in PostgreSQL 18.7: right number at each of three sites, refusal where the network does not exist | [92](https://github.com/moalmansor/easyradius/issues/92) |
 | SX-120 | Phase 5 split into 5a and 5b, each with a branch, milestone and pull request | 0 | verified | [ADR 0020](decisions/0020-split-phase-5.md), [progress](progress.md) | [ADR 0020](decisions/0020-split-phase-5.md) | Milestones and issues read back from GitHub | [92](https://github.com/moalmansor/easyradius/issues/92) |
 | SX-121 | Accepted, later and "not ours" gaps are recorded; the later ones have issues | 0 | verified | [ADR 0021](decisions/0021-accepted-gaps.md), [ADR 0022](decisions/0022-later-and-not-ours.md) | ADR [0021](decisions/0021-accepted-gaps.md), [0022](decisions/0022-later-and-not-ours.md) | Compared with the gap check one by one | [92](https://github.com/moalmansor/easyradius/issues/92) |
+| SX-122 | An admin types their own password once; router passwords then stay visible for 15 minutes in that session; each view is recorded | 2 | verified | [A6.2](architecture.md#62-permissions), [A7.3](architecture.md#73-secrets), [ADR 0025](decisions/0025-phase-2-details.md) | [devices.py](../backend/easyradius/api/devices.py), [devices.tsx](../frontend/src/features/devices.tsx) | [test_admins](../backend/tests/test_admins.py), [devices.test](../frontend/src/features/devices.test.tsx), [a day's work, browser](../frontend/tests/daily-work.spec.ts) | [135](https://github.com/moalmansor/easyradius/pull/135) |
+| SX-123 | PostgreSQL 19 only with a tested upgrade path for installed servers | 6 | not started | [A8.4](architecture.md#84-backup-restore-and-updates), [ADR 0025](decisions/0025-phase-2-details.md) | — | — | [137](https://github.com/moalmansor/easyradius/issues/137) |

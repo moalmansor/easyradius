@@ -35,10 +35,21 @@ check() { # check "what" "expected pattern" "output"
 		failed=$((failed + 1))
 	fi
 }
+# radclient sometimes stops without waiting: when the second changes right after it sent the only try (-r 1).
+# Then it prints neither an answer nor "No reply". Only in that case it is asked again; a real silence still fails.
+patient() { # patient options...   the attributes come from the input
+	local request found
+	request=$(cat)
+	for _ in 1 2 3; do
+		found=$(radclient "$@" 2>&1 <<<"$request" || true)
+		if grep -E '^Received|No reply from server' <<<"$found" >/dev/null; then break; fi
+	done
+	printf '%s\n' "$found"
+}
 send() { # send kind secret attributes...   prints what radclient saw
 	local kind=$1 secret=$2
 	shift 2
-	printf '%s\n' "$@" | radclient -x -r 1 -t 2 "$host" "$kind" "$secret" 2>&1 || true
+	printf '%s\n' "$@" | patient -x -r 1 -t 2 "$host" "$kind" "$secret"
 }
 
 read -r name password secret < <(run '
@@ -141,7 +152,7 @@ ask() {
 	local kind=$1 port=$2
 	shift 2
 	printf '%s\n' 'Packet-Src-IP-Address = 127.0.0.9' 'NAS-IP-Address = 127.0.0.9' "$@" "$seal" |
-		radclient -x -r 1 -t 3 "127.0.0.1:$port" "$kind" "$token" 2>&1 || true
+		patient -x -r 1 -t 3 "127.0.0.1:$port" "$kind" "$token"
 }
 sara='User-Name = "e2e-sara"' phone='Calling-Station-Id = "02-00-00-00-00-09"'
 found=$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' "$phone")

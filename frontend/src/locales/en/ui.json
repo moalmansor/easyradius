@@ -117,7 +117,7 @@
     "level4": "Strong",
     "yours": "Your password",
     "againTitle": "Is it you?",
-    "againText": "This is an important change, so please type your password again."
+    "againText": "To keep this safe, please type your password again."
   },
   "signIn": {
     "title": "Sign in",
@@ -1198,7 +1198,11 @@
     "sections": {
       "guest_login": "If guests sign in on a page",
       "vpn": "If people connect with a VPN"
-    }
+    },
+    "hidden": "The setup instructions are hidden",
+    "hiddenText": "They contain the password of this router. Type your own password once, and you see router passwords for 15 minutes.",
+    "show": "Show the instructions",
+    "until": "This page hides the router's password at this time: {{when}}"
   },
   "check": {
     "title": "Check device",

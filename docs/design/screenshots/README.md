@@ -213,6 +213,13 @@ Made by the browser tests from the real system. Each page appears in English and
 <img src="device-steps-en-phone-dark.webp" alt="Setup instructions, -steps-en-phone-dark" width="170">
 <img src="device-steps-ar-phone-light.webp" alt="Setup instructions, steps-ar-phone-light" width="170">
 
+### Setup instructions, hidden after 15 minutes
+
+<img src="device-hidden-en-desktop-light.webp" alt="Hidden setup instructions, en-desktop-light" width="440">
+<img src="device-hidden-ar-desktop-dark.webp" alt="Hidden setup instructions, ar-desktop-dark" width="440">
+<img src="device-hidden-en-phone-dark.webp" alt="Hidden setup instructions, en-phone-dark" width="170">
+<img src="device-hidden-ar-phone-light.webp" alt="Hidden setup instructions, ar-phone-light" width="170">
+
 ### Check device
 
 <img src="device-check-en-desktop-light.webp" alt="Check device, eck-en-desktop-light" width="440">

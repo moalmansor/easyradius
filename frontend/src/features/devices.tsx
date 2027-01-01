@@ -18,7 +18,7 @@ import {
 import { ChoiceField, CopyField, SelectField, TextField } from "../components/fields";
 import { Advanced, Form } from "../components/form";
 import { Facts, Loaded, useGet } from "../components/lists";
-import { Modal, useChange, useHelpers } from "../components/overlays";
+import { Cancelled, Modal, useChange, useHelpers } from "../components/overlays";
 import { useTitle } from "../components/shell";
 import {
   type Ability,
@@ -519,6 +519,7 @@ function Minutes({ seconds }: { seconds: number }) {
 interface Guide {
   brand: string;
   password: string;
+  visible_seconds: number;
   server_address: string;
   sections: GuideSection[];
 }
@@ -569,13 +570,48 @@ export function GuideSteps({ section }: { section: GuideSection }) {
 /** The steps for this brand, with this server's address and the router's password filled in. */
 export function Instructions({ device }: { device: Device }) {
   const { t, i18n } = useTranslation();
+  const format = useFormat();
+  const { guarded } = useHelpers();
+  const [over, setOver] = useState(false);
   const guide = useMutation({
-    mutationFn: () => api<Guide>("GET", `/devices/${device.id}/guide?language=${i18n.language}`),
+    gcTime: 0,
+    mutationFn: async () => {
+      const found = await guarded(() =>
+        api<Guide>("GET", `/devices/${device.id}/guide?language=${i18n.language}`),
+      );
+      // Counted from now, because the clock of this computer may be wrong.
+      return { ...found, end: Date.now() + found.visible_seconds * 1000 };
+    },
   });
-  const { mutate } = guide;
+  const { mutate, reset } = guide;
   // Each reading is written down, because it shows the password. So it is loaded once, not again and again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: again only for another router or language
   useEffect(() => mutate(), [device.id, device.brand, device.model, i18n.language]);
+  // The password leaves the page by itself when its time is over.
+  // It looks each second, because the computer may sleep in between.
+  const end = guide.data?.end;
+  useEffect(() => {
+    if (end === undefined) return;
+    const timer = window.setInterval(() => {
+      if (Date.now() < end) return;
+      setOver(true);
+      reset();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [end, reset]);
+  const show = () => {
+    setOver(false);
+    mutate();
+  };
+  if (over || guide.error instanceof Cancelled)
+    return (
+      <Card title={t("guide.hidden")}>
+        <p className="mb-4">{t("guide.hiddenText")}</p>
+        <Button look="primary" onClick={show}>
+          {t("guide.show")}
+        </Button>
+      </Card>
+    );
   if (guide.error) return <ErrorBox error={guide.error} again={() => mutate()} />;
   if (!guide.data) return <Loading />;
   const [first, ...others] = guide.data.sections;
@@ -584,6 +620,9 @@ export function Instructions({ device }: { device: Device }) {
       {first && (
         <Card title={t("guide.title", { brand: isolate(guide.data.brand) })}>
           <GuideSteps section={first} />
+          <p className="mt-4 text-sm text-muted">
+            {t("guide.until", { when: isolate(format.dateTime(new Date(guide.data.end).toISOString())) })}
+          </p>
         </Card>
       )}
       {others.map((section) => (

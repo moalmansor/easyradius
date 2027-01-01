@@ -1,6 +1,6 @@
 # Text of the page "What this system can and can't do"
 
-Built in Phase 2 at `/help/limits`, and checked again in Phase 7. A native speaker reviews the Arabic together with the glossary. The texts live in the section `can` of [en](../../frontend/src/locales/en/ui.json) and [ar](../../frontend/src/locales/ar/ui.json); this is a copy for reading.
+Built in Phase 2 at `/help/limits`, and checked again in Phase 7. A native speaker approved the Arabic on 1 January 2027. The texts live in the section `can` of [en](../../frontend/src/locales/en/ui.json) and [ar](../../frontend/src/locales/ar/ui.json); this is a copy for reading.
 
 Sentences about data allowances, network numbers, our guides for the router, API keys and the sales page return in the phase that builds them (3, 5a and 5b).
 

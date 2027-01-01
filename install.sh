@@ -17,6 +17,7 @@
 # Copyright (C) 2026-2027 the EasyRADIUS authors. License: GPL-2.0-or-later.
 
 set -Eeuo pipefail
+# With pipefail a reader that stops early (head, grep -q) makes the command before it fail. So none is used here.
 umask 022
 
 REPOSITORY=moalmansor/easyradius
@@ -242,7 +243,7 @@ check_address() {
 		good "This is a cloud server: $public from outside, $LOCAL_ADDRESS inside"
 		warn "Also open TCP 80 and 443 in the firewall of your cloud provider. See docs/guides/cloud-server.md"
 		ADDRESS=$public
-	elif ip -o addr show dev "$device" 2>/dev/null | grep -F " $LOCAL_ADDRESS/" | grep -q dynamic; then
+	elif ip -o addr show dev "$device" 2>/dev/null | grep -F " $LOCAL_ADDRESS/" | grep dynamic >/dev/null; then
 		warn "The address $LOCAL_ADDRESS can change, because your router gives it out (DHCP)."
 		warn "Your Wi-Fi devices need an address that stays. In your router, reserve this address for this server."
 	else
@@ -288,7 +289,7 @@ check_freeradius() {
 	remember freeradius before
 	remember freeradius_packages "$(dpkg-query -W -f '${db:Status-Status} ${Package}=${Version}\n' 'freeradius*' 'libfreeradius*' 2>/dev/null |
 		sed -n 's/^installed //p' | tr '\n' ' ')"
-	remember freeradius_folder "$(dirname "$(find /etc/freeradius/ -maxdepth 2 -name radiusd.conf | sort | head -n 1)")"
+	remember freeradius_folder "$(dirname "$(find /etc/freeradius/ -maxdepth 2 -name radiusd.conf | sort | sed -n 1p)")"
 }
 save_old_freeradius() {
 	local file
@@ -584,10 +585,10 @@ other_ports() {
 }
 our_ports() { printf '%s\n' 80/tcp 443/tcp 1812/udp 1813/udp; }
 foreign_rules() {
-	if quiet command -v nft && nft list ruleset 2>/dev/null | grep -q 'hook input' &&
-		! nft list ruleset | grep -q 'chain ufw-'; then return 0; fi
-	quiet command -v iptables && iptables -S INPUT 2>/dev/null | grep -qE '^-A INPUT|^-P INPUT DROP' &&
-		! iptables -S INPUT | grep -q ufw-
+	if quiet command -v nft && nft list ruleset 2>/dev/null | grep 'hook input' >/dev/null &&
+		! nft list ruleset | grep 'chain ufw-' >/dev/null; then return 0; fi
+	quiet command -v iptables && iptables -S INPUT 2>/dev/null | grep -E '^-A INPUT|^-P INPUT DROP' >/dev/null &&
+		! iptables -S INPUT | grep ufw- >/dev/null
 }
 set_up_firewall() {
 	local port others active=no keep
@@ -600,7 +601,7 @@ set_up_firewall() {
 		good "Firewall (firewalld): our ports are open, your own rules are unchanged"
 		return
 	fi
-	if quiet command -v ufw && ufw status | grep -q '^Status: active'; then active=yes; fi
+	if quiet command -v ufw && ufw status | grep '^Status: active' >/dev/null; then active=yes; fi
 	if [ $active = no ] && foreign_rules; then
 		warn "This server has its own firewall rules (nftables or iptables). They were not changed."
 		warn "Please open these ports yourself: TCP 80 and 443, UDP 1812 and 1813."
@@ -627,7 +628,7 @@ set_up_firewall() {
 	fi
 	for port in $keep; do
 		ufw allow "$port" comment 'was open before EasyRADIUS'
-		ufw show added | grep -qE "^ufw allow $port( |\$)" ||
+		ufw show added | grep -E "^ufw allow $port( |\$)" >/dev/null ||
 			stop "The rule for port $port could not be added, so the firewall stays off." "Run this installer again."
 	done
 	start_firewall_safely
@@ -650,7 +651,7 @@ start_firewall_safely() {
 		fi
 	fi
 	quiet systemctl stop $unit.timer
-	ufw status | grep -q '^Status: active' || stop "The firewall turned itself off again." "Run this installer again."
+	ufw status | grep '^Status: active' >/dev/null || stop "The firewall turned itself off again." "Run this installer again."
 }
 offer_updates() {
 	if [ -n "$(recall updates)" ]; then return; fi

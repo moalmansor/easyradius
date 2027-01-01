@@ -3183,7 +3183,7 @@ Checks: `CHECK ((kind = ANY (ARRAY['export', 'delete'])))`; `CHECK ((status = AN
 | `settings.manage`, `directories.manage`, `certificates.manage`, `admins.manage`, `api_keys.manage` | ✓ | | | | |
 | `system.manage` (backup, update, custom settings, tenants, high availability), `records.export`, `privacy.manage` | ✓ | | | | |
 
-A teacher sees one page: their classes, who is online in them, and the pause button (8.21). Every rule is checked on the server, together with the admin's organization and sites. "Password again" below means the admin must have typed the password within the last 5 minutes.
+A teacher sees one page: their classes, who is online in them, and the pause button (8.21). Every rule is checked on the server, together with the admin's organization and sites. "Password again" below means the admin must have typed the password within the last 5 minutes. Router passwords are the exception: they stay visible for 15 minutes in that session ([ADR 0025](decisions/0025-phase-2-details.md)).
 
 ### 6.3 Endpoint groups
 
@@ -3258,7 +3258,7 @@ A teacher sees one page: their classes, who is online in them, and the pause but
 | GET `/brands`, `/brands/{key}` | names, logos, features, notes | `devices.view` |
 | GET, POST `/devices`; GET, PATCH, DELETE `/devices/{id}` | `{name, brand_key, model, site_id, address, connection}` → password shown once | `devices.view` / `devices.manage` |
 | POST `/devices/{id}/new-password` | shown in the guide | `devices.manage`, password again |
-| GET `/devices/{id}/guide` | `?language` → steps with values filled in, including the password; recorded in the audit log | `devices.manage` |
+| GET `/devices/{id}/guide` | `?language` → steps with values filled in, including the password; recorded in the audit log | `devices.manage`, password again within 15 minutes |
 | GET `/devices/{id}/check` | `?since` → what arrived since then; the page asks every 2 seconds | `tools.use` |
 | POST `/devices/{id}/allow-older` | `{allow, confirm}` | `devices.manage` |
 | GET `/unknown-devices`; POST `/unknown-devices/{ip}/dismiss` | | `devices.view` / `devices.manage` |
@@ -3437,7 +3437,7 @@ Usage by user, plan, site and day; busiest hours; failed logins; sales. Chart pl
 
 ### 8.4 Backup, restore and updates
 
-`pg_dump` plus configuration, certificates and keys in one encrypted file. Daily by default, keep the last 14, optional copy to S3-compatible storage or by SFTP. Restore: check the password and version, back up the current state, restore, test, and go back if the test fails. One-click updates use 2.3 through the agent.
+`pg_dump` plus configuration, certificates and keys in one encrypted file. Daily by default, keep the last 14, optional copy to S3-compatible storage or by SFTP. Restore: check the password and version, back up the current state, restore, test, and go back if the test fails. One-click updates use 2.3 through the agent. A new main version of PostgreSQL can't open the old data, so it needs an upgrade path of its own ([issue 137](https://github.com/moalmansor/easyradius/issues/137)).
 
 ### 8.5 High availability
 

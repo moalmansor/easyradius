@@ -107,6 +107,48 @@ def test_important_changes_need_the_password_again(boss):
     boss("POST", "/admins", 201, **data)
 
 
+def test_router_passwords_stay_visible_for_15_minutes(boss, helper):
+    """The admin types their own password once. Every view is recorded, and no refused one is."""
+    made = boss("POST", "/devices", 201, name="Gate", address="192.168.9.1", brand="mikrotik")
+    guide = f"/devices/{made['id']}/guide"
+
+    def typed(ago: str) -> None:
+        rows(f"UPDATE app.admin_sessions SET reauthenticated_at = {ago} RETURNING 1")
+
+    def views() -> int:
+        return rows("SELECT count(*) FROM app.audit_log WHERE action = 'device.password_shown'")[0][0]
+
+    typed("now() - interval '14 minutes'")
+    first = boss("GET", guide)
+    assert first["password"] and views() == 1
+    assert 30 < first["visible_seconds"] <= 60
+    # Looking does not make the time longer, and important changes still need the newer password.
+    assert boss("GET", guide)["visible_seconds"] <= first["visible_seconds"] and views() == 2
+    assert boss("POST", f"/devices/{made['id']}/new-password", 403)["code"] == "password_again"
+
+    for ago in ("now() - interval '16 minutes'", "NULL"):
+        typed(ago)
+        answer = boss("GET", guide, 403)
+        assert answer["code"] == "password_again" and first["password"] not in str(answer)
+    assert views() == 2
+    # Nothing else shows it either.
+    for path in ("/devices", f"/devices/{made['id']}", f"/devices/{made['id']}/router-steps/server-down"):
+        assert first["password"] not in str(boss("GET", path)), path
+
+    assert boss("POST", "/auth/confirm-password", 403, password="no")["code"] == "wrong_password"
+    boss("GET", guide, 403)
+    confirm(boss)
+    assert boss("GET", guide)["password"] == first["password"] and views() == 3
+
+    # It counts for one session only: the same person in another browser is asked, too.
+    other = Browser()
+    other.sign_in(boss("GET", "/me")["email"])
+    typed("NULL")
+    confirm(boss)
+    other("GET", guide, 403)
+    boss("GET", guide)
+
+
 def test_invitation(boss):
     made = boss("POST", "/admins", 201, name="Ali", email="ali@example.com", role="admin", language="ar")
     assert made["sent"] is False

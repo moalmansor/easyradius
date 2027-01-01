@@ -200,7 +200,7 @@ upgrade() {
 	ok "the data is still there" test "$(fact 'SELECT name FROM app.tenants')" = "Blue Cafe"
 	ok "a backup was saved" sh -c 'ls /var/backups/easyradius/*.erb'
 	works
-	install_from newer --upgrade | grep -q "already have the newest version" || fail "the second upgrade"
+	install_from newer --upgrade | grep "already have the newest version" >/dev/null || fail "the second upgrade"
 	echo "ok    upgrading again changes nothing"
 	if install_from good --upgrade >"$work/screen"; then fail "an older version was accepted"; fi
 	ok "an older version is refused" grep -q "older than yours" "$work/screen"
@@ -246,7 +246,7 @@ old-radius() {
 	systemctl restart freeradius
 	release good
 	local before version
-	version=$(freeradius -v | head -n 1)
+	version=$(freeradius -v | sed -n 1p)
 	before=$(find /etc/freeradius/ -type f -exec sha256sum {} + | sort)
 	if install_from good >"$work/screen"; then fail "it was replaced without a question"; fi
 	ok "with --yes alone it stops" grep -q "never replaced silently" "$work/screen"
@@ -260,7 +260,7 @@ old-radius() {
 	ok "the old files are unchanged" unchanged
 	install_from good --uninstall --delete-data || fail "the uninstaller"
 	ok "the old files are still unchanged" unchanged
-	ok "the version is the one from before" test "$(freeradius -v | head -n 1)" = "$version"
+	ok "the version is the one from before" test "$(freeradius -v | sed -n 1p)" = "$version"
 	ok "the old FreeRADIUS answers again" sh -c 'radtest old-user old-password 127.0.0.1 0 testing123 | grep -q Access-Accept'
 }
 firewall() {

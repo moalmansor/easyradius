@@ -25,7 +25,7 @@ Login passwords are stored in one of two ways, depending on "How will people con
 | 8 | Deleting a plan with `DELETE` | `POST /plans/{id}/remove` with the plan for its users | Nobody is left without a plan by accident |
 | 9 | "Check device" as a live stream | The page asks every two seconds | Simpler, and works behind every proxy |
 | 10 | `/setup/apply` | `/setup/finish` runs the self-test; each step is saved and used at once | There is nothing left to apply at the end |
-| 11 | Router passwords need the admin's password again | The setup instructions show it to admins who may manage routers, and each time is recorded. A *new* password needs the admin's password | Instructions without the value to copy would be useless for a beginner |
+| 11 | Router passwords need the admin's password again | An admin types their own password once. For 15 minutes after that, this session may see router passwords; then the page hides them and asks again. The sign-in counts as typing. Each view is recorded. A *new* router password still needs the admin's password from the last 5 minutes | Decided by the owner on 1 January 2027, as a lighter form of the rule: the instructions have values to copy, and setting up a router takes several minutes |
 
 ## Moved inside the plan, not dropped
 
@@ -39,3 +39,7 @@ Login passwords are stored in one of two ways, depending on "How will people con
 ## What the tests can't show
 
 No real router took part. Each brand file says where its values come from, and the page of each router says "not tested yet" where we only have documents. The pilot (Phase 3.5) tries them with real devices.
+
+## PostgreSQL stays on 18
+
+Decided by the owner on 1 January 2027: PostgreSQL 19 is not used before servers that are already installed have a tested upgrade path. Version 19 can't open the data of version 18, and our checks start with an empty database, so they don't show the problem. The plan is [issue 137](https://github.com/moalmansor/easyradius/issues/137), proposed for Phase 6.

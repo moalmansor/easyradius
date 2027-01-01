@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, stateOf, test } from "./tools";
+import { expect, PASSWORD, stateOf, test } from "./tools";
 
 // biome-ignore lint/correctness/noEmptyPattern: Playwright needs this form
 test.use({ storageState: async ({}, use, info) => use(stateOf(info.project.name)) });
@@ -194,6 +194,44 @@ test("a router: add, instructions, check, answer, delete, take back", async ({ p
   await expect(page.getByRole("link", { name })).toHaveCount(0);
   await press(page, t.common.undo);
   await expect(page.getByRole("link", { name })).toBeVisible();
+});
+
+test("router passwords: asked for your own, hidden after 15 minutes", async ({ page, t, good }, info) => {
+  const name = own("Gate", info.project.name);
+  const last = 10 + [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 199, 0);
+  const box = page.getByRole("dialog");
+  await page.clock.install();
+  await page.goto("/devices/new");
+  await page.getByRole("radio", { name: "MikroTik" }).check();
+  await field(page, t.field.name).fill(name);
+  await field(page, t.devices.address).fill(`192.168.51.${last}`);
+  // The sign-in of this test is new. So the first answer is the one of an old sign-in; all others are real.
+  await page.route(
+    "**/guide?*",
+    (route) =>
+      route.fulfill({
+        status: 403,
+        json: { code: "password_again", title: "Again", how_to_fix: "Type it." },
+      }),
+    { times: 1 },
+  );
+  await press(page, t.common.continue);
+  await expect(box.getByText(t.password.againText)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(t.guide.hidden)).toBeVisible();
+  await good("device-hidden");
+  await press(page, t.guide.show);
+  const steps = page.getByText(like(t.guide.title));
+  const again = field(page, t.password.yours);
+  await expect(steps.or(again)).toBeVisible();
+  if (await again.isVisible()) {
+    await again.fill(PASSWORD);
+    await page.keyboard.press("Enter");
+  }
+  await expect(steps).toBeVisible();
+  await page.clock.fastForward("15:01");
+  await expect(page.getByText(t.guide.hidden)).toBeVisible();
+  await expect(steps).toHaveCount(0);
 });
 
 test("vouchers: create, print in both languages, cancel, search", async ({ page, t, good }, info) => {

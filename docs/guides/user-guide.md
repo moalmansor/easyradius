@@ -32,7 +32,7 @@ After your account, a few small steps lead you through the rest: language, accou
 ## Connect a router or access point
 
 1. Open **Routers** and press **Add a router**. Choose the brand and type the address of the device. If yours is not in the list, take "Other / not sure".
-2. The next page shows what to type into the router. Every value has a copy button. The password is made for you.
+2. The next page shows what to type into the router. Every value has a copy button. The password is made for you. To keep it safe, the page hides it after 15 minutes and asks for your own password before it shows it again.
 3. Press **Check device** and connect once to the Wi-Fi. The page tells you whether the router reached us, and if not, why.
 4. Answer the question **If this server can't be reached** on the page of the router. For guests, "It lets nobody new in" is the safe choice.
 
