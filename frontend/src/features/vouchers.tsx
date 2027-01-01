@@ -110,7 +110,7 @@ function PrintLinks({ batch }: { batch: Batch }) {
       <select
         aria-label={t("vouchers.cardLanguage")}
         value={language}
-        onChange={(e) => setLanguage(e.target.value)}
+        onChange={(e) => setLanguage(e.target.value === "ar" ? "ar" : "en")}
         className="min-h-11 cursor-pointer rounded-control border border-control bg-surface px-3"
       >
         <option value="en" lang="en">
