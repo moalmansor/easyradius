@@ -6,3 +6,24 @@ client easyradius_self {
 	require_message_authenticator = yes
 	limit_proxy_state = yes
 }
+
+# Routers and access points: one file per address, looked at again every few seconds, so that a change needs
+# no restart. An address without a file goes to the server "devices", which notes it and answers nothing.
+client devices_ipv4 {
+	ipaddr = 0.0.0.0/0
+	dynamic_clients = devices
+	directory = {{ devices_dir }}/ipv4/
+	lifetime = 5
+	require_message_authenticator = yes
+	limit_proxy_state = yes
+}
+{% if ipv6 %}
+client devices_ipv6 {
+	ipv6addr = ::/0
+	dynamic_clients = devices
+	directory = {{ devices_dir }}/ipv6/
+	lifetime = 5
+	require_message_authenticator = yes
+	limit_proxy_state = yes
+}
+{% endif %}

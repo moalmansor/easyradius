@@ -1,0 +1,17 @@
+schema: 1
+key: other
+name: "Other / not sure"
+name_ar: "أخرى / لست متأكدًا"
+order: 1000
+kinds: [router, access_point, controller, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified", note: { en: "We send the speed in the most common way. Look in the router's manual for “WISPr”", ar: "نرسل السرعة بالطريقة الأكثر شيوعًا. ابحث في دليل الراوتر عن «WISPr»" } }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "unverified" }
+  guest_page: { support: "unverified" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence: []

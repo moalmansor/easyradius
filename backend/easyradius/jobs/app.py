@@ -11,7 +11,7 @@ import procrastinate
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
-from ..core import crypto, health, settings, webcert
+from ..core import access, crypto, health, settings, webcert
 from ..core.config import config
 from ..core.db import system_session
 from ..core.errors import AppError
@@ -77,6 +77,12 @@ def send_email(message_id: str, sealed: str) -> None:
 def check_health(timestamp: int) -> None:
     with system_session() as db:
         health.run_all(db)
+    try:
+        access.sync_devices()
+        with system_session() as db:
+            access.read_device_problems(db)
+    except AppError as error:
+        log.warning("the list of routers was not checked: %s", error.technical or error.code)
 
 
 @app.periodic(cron="17 3 * * *")
@@ -85,6 +91,7 @@ def nightly(timestamp: int) -> None:
     with system_session() as db:
         db.execute(select(func.app.ensure_partitions(3)))
         now = datetime.now(UTC)
+        access.purge_deleted(db)
         db.execute(delete(AdminSession).where(AdminSession.expires_at < now))
         db.execute(delete(OneTimeToken).where(OneTimeToken.expires_at < now - timedelta(days=7)))
         db.execute(

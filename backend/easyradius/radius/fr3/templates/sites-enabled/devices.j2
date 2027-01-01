@@ -1,0 +1,22 @@
+# Runs when an address talks to us that FreeRADIUS does not know yet.
+server devices {
+	authorize {
+		dynamic_clients {
+			fail = 1
+			notfound = 1
+		}
+		if (!ok) {
+			if (&Packet-Src-IPv6-Address) {
+				update control {
+					&Tmp-String-0 := "%{sql:SELECT radius.unknown_device('%{Packet-Src-IPv6-Address}')}"
+				}
+			}
+			else {
+				update control {
+					&Tmp-String-0 := "%{sql:SELECT radius.unknown_device('%{Packet-Src-IP-Address}')}"
+				}
+			}
+			reject
+		}
+	}
+}

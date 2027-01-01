@@ -1,0 +1,16 @@
+schema: 1
+key: aruba_central
+name: "Aruba Central"
+order: 70
+kinds: [access_point, controller, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "partial", note: { en: "The speed is set in the router: make a role there with the same name as the plan", ar: "تُضبط السرعة في الراوتر: أنشئ هناك «Role» بالاسم نفسه للباقة" } }
+  change_speed_now: { support: "partial", note: { en: "By changing the role", ar: "بتغيير الـ role" } }
+  disconnect: { support: "yes" }
+  separate_network: { support: "yes" }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: Aruba-User-Role, value: "{plan_name}" }
+evidence:
+  - { about: disconnect, source: "https://arubanetworking.hpe.com/techdocs/central/latest/content/nms/access-points/cfg/security/conf_auth_servers.htm" }

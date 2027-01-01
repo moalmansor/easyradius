@@ -8,6 +8,8 @@ import en from "../src/locales/en/ui.json" with { type: "json" };
 
 export const PASSWORD = "blue-window-river-42";
 export const WORDS = { en, ar };
+/** The name of a text, such as users.title. Seeing one means that its words are missing. */
+const NAMES = new RegExp(`(?<![\\w./-])(${Object.keys(en).join("|")})\\.[a-z]\\w*`);
 export type Language = "en" | "ar";
 /** Firefox and Safari's engine run on GitHub, where they can be installed. */
 export const PROJECTS = ["en-desktop-light", "ar-desktop-dark", "en-phone-dark", "ar-phone-light"].concat(
@@ -67,11 +69,14 @@ export const test = base.extend<Extras>({
 export async function check(page: Page, language: Language, name: string) {
   await expect(page.locator("html")).toHaveAttribute("lang", language);
   await expect(page.locator("html")).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
-  await expect(page.getByRole("button", { name: "العربية", exact: true })).toBeInViewport();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  // An open window hides the page behind it from everybody, also from screen readers.
+  if ((await page.getByRole("dialog").count()) === 0) {
+    await expect(page.getByRole("button", { name: "العربية", exact: true })).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  }
   await expect(page.locator(".animate-pulse")).toHaveCount(0);
   const text = await page.locator("body").innerText();
-  expect(text, "a text is missing").not.toMatch(/\b(common|field|settings|home|health|audit|admins)\.[a-z]/);
+  expect(text, "a text is missing").not.toMatch(NAMES);
   const sideways = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
@@ -88,7 +93,40 @@ export async function check(page: Page, language: Language, name: string) {
   const folder = process.env.ER_SCREENSHOTS;
   if (!folder) return;
   await page.evaluate(() => window.scrollTo(0, 0));
+  // The pictures are published, so they show examples in place of passwords and codes.
+  const real = await page.evaluateHandle(() => {
+    const example = (text: string) =>
+      text
+        .replace(/\b[a-z2-9]{24}\b/g, "example-router-password")
+        .replace(/\b[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\b/g, "abcd-efgh-2345")
+        .replace(/\b[A-Z2-9]{4}-[A-Z2-9]{4}\b/g, "ABCD-2345");
+    const back: (() => void)[] = [];
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const node = words.currentNode as Text;
+      const before = node.data;
+      if (example(before) === before) continue;
+      node.data = example(before);
+      back.push(() => {
+        node.data = before;
+      });
+    }
+    for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      "input, textarea",
+    )) {
+      const before = field.value;
+      if (field.type === "file" || example(before) === before) continue;
+      field.value = example(before);
+      back.push(() => {
+        field.value = before;
+      });
+    }
+    return back;
+  });
   await page.screenshot({ path: `${folder}/${name}.png`, fullPage: !name.includes("phone") });
+  await real.evaluate((back) => {
+    for (const undo of back) undo();
+  });
 }
 
 export { expect };

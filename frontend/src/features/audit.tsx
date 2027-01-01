@@ -7,7 +7,18 @@ import { SettingsHeader } from "../components/form";
 import { type AuditEntry, api, type AuditPage as Page } from "../lib/api";
 import { useFormat } from "../lib/format";
 
-const GROUPS = ["login", "admin", "password", "two_factor", "settings", "web_certificate"];
+const GROUPS = [
+  "user",
+  "plan",
+  "device",
+  "voucher",
+  "login",
+  "admin",
+  "password",
+  "two_factor",
+  "settings",
+  "web_certificate",
+];
 
 export function AuditPage() {
   const { t, i18n } = useTranslation();

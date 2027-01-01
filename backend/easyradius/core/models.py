@@ -1,12 +1,12 @@
-"""Tables of Phase 1. The reference is docs/data-model.sql; the migrations create them."""
+"""Tables. The reference is docs/data-model.sql; the migrations create them."""
 
-from datetime import datetime
+from datetime import datetime, time
 from ipaddress import IPv4Address, IPv6Address
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, ForeignKey, LargeBinary, MetaData, SmallInteger, text
-from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, TIMESTAMP
+from sqlalchemy import BigInteger, ForeignKey, LargeBinary, MetaData, SmallInteger, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, INET, JSONB, MACADDR, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 Json = dict[str, Any]
@@ -35,6 +35,7 @@ class Tenant(Base):
     guest_language: Mapped[str]
     message_language: Mapped[str]
     digits: Mapped[str]
+    logo_file_id: Mapped[UUID | None]
 
 
 class RolePermission(Base):
@@ -193,3 +194,227 @@ class Message(Base):
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
     sent_at: Mapped[datetime | None]
+
+
+class Site(Base):
+    __tablename__ = "sites"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    name: Mapped[str]
+    time_zone: Mapped[str | None]
+
+
+class SetupStep(Base):
+    __tablename__ = "setup_progress"
+    tenant_id: Mapped[UUID] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(primary_key=True)
+    item: Mapped[str] = mapped_column(primary_key=True)
+    status: Mapped[str] = mapped_column(server_default=text("'open'"))
+    draft: Mapped[Json | None]
+    updated_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class Plan(Base):
+    __tablename__ = "plans"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    name: Mapped[str]
+    description: Mapped[str | None]
+    template_key: Mapped[str | None]
+    priority: Mapped[int]
+    is_default: Mapped[bool] = mapped_column(server_default=text("false"))
+    down_kbps: Mapped[int | None]
+    up_kbps: Mapped[int | None]
+    max_devices: Mapped[int | None]
+    valid_for_seconds: Mapped[int | None] = mapped_column(BigInteger)
+    valid_from: Mapped[str] = mapped_column(server_default=text("'first_login'"))
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    updated_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class PlanHours(Base):
+    __tablename__ = "plan_hours"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    plan_id: Mapped[UUID] = mapped_column(ForeignKey("app.plans.id"))
+    weekdays: Mapped[list[int]] = mapped_column(ARRAY(SmallInteger))
+    start_time: Mapped[time]
+    end_time: Mapped[time]
+
+
+class Brand(Base):
+    __tablename__ = "brands"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    schema_version: Mapped[int]
+    definition: Mapped[Json]
+    checksum: Mapped[bytes]
+    source: Mapped[str] = mapped_column(server_default=text("'builtin'"))
+    sort_order: Mapped[int] = mapped_column(server_default=text("100"))
+    loaded_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class BrandProfile(Base):
+    __tablename__ = "brand_profiles"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    brand_key: Mapped[str] = mapped_column(ForeignKey("app.brands.key"))
+    vpn_looks_like_login: Mapped[bool]
+
+
+class Device(Base):
+    __tablename__ = "devices"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    site_id: Mapped[UUID] = mapped_column(ForeignKey("app.sites.id"))
+    brand_key: Mapped[str] = mapped_column(ForeignKey("app.brands.key"))
+    profile: Mapped[str] = mapped_column(ForeignKey("app.brand_profiles.key"))
+    kind: Mapped[str] = mapped_column(server_default=text("'router'"))
+    model: Mapped[str | None]
+    name: Mapped[str]
+    location_note: Mapped[str | None]
+    address: Mapped[Address]
+    secret_enc: Mapped[bytes]
+    allow_older: Mapped[bool] = mapped_column(server_default=text("false"))
+    allow_older_confirmed_by: Mapped[UUID | None]
+    interim_seconds: Mapped[int] = mapped_column(server_default=text("300"))
+    when_server_down: Mapped[str | None]
+    enabled: Mapped[bool] = mapped_column(server_default=text("true"))
+    last_seen_at: Mapped[datetime | None]
+    last_problem: Mapped[str | None]
+    last_problem_at: Mapped[datetime | None]
+    last_accounting_at: Mapped[datetime | None]
+    deleted_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class UnknownDevice(Base):
+    __tablename__ = "unknown_devices"
+    address: Mapped[Address] = mapped_column(primary_key=True)
+    first_seen_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    last_seen_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    attempts: Mapped[int] = mapped_column(BigInteger, server_default=text("1"))
+    dismissed_at: Mapped[datetime | None]
+
+
+class RouterStep(Base):
+    __tablename__ = "router_steps"
+    device_id: Mapped[UUID] = mapped_column(ForeignKey("app.devices.id"), primary_key=True)
+    step: Mapped[str] = mapped_column(primary_key=True)
+    confirmed_by: Mapped[UUID | None]
+    confirmed_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(server_default=text("'person'"))
+    username: Mapped[str] = mapped_column(CITEXT)
+    full_name: Mapped[str | None]
+    email: Mapped[str | None] = mapped_column(CITEXT)
+    phone: Mapped[str | None]
+    reference_number: Mapped[str | None]
+    plan_id: Mapped[UUID | None] = mapped_column(ForeignKey("app.plans.id"))
+    status: Mapped[str] = mapped_column(server_default=text("'active'"))
+    paused_until: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]
+    first_login_at: Mapped[datetime | None]
+    last_login_at: Mapped[datetime | None]
+    notes: Mapped[str | None]
+    deleted_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    updated_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class UserCredential(Base):
+    __tablename__ = "user_credentials"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("app.users.id"), primary_key=True)
+    nt_hash_enc: Mapped[bytes | None]
+    pbkdf2_sha256: Mapped[str | None]
+    generated_secret_enc: Mapped[bytes | None]
+    changed_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class UserOverride(Base):
+    __tablename__ = "user_overrides"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("app.users.id"), primary_key=True)
+    down_kbps: Mapped[int | None]
+    up_kbps: Mapped[int | None]
+    max_devices: Mapped[int | None]
+    unlimited: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    updated_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class ClientDevice(Base):
+    __tablename__ = "client_devices"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("app.users.id"))
+    mac: Mapped[str] = mapped_column(MACADDR)
+    expires_at: Mapped[datetime | None]
+    first_seen_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    last_seen_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class VoucherBatch(Base):
+    __tablename__ = "voucher_batches"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    plan_id: Mapped[UUID] = mapped_column(ForeignKey("app.plans.id"))
+    name: Mapped[str]
+    quantity: Mapped[int]
+    valid_for_seconds: Mapped[int | None] = mapped_column(BigInteger)
+    valid_from: Mapped[str] = mapped_column(server_default=text("'first_login'"))
+    use_before: Mapped[datetime | None]
+    people_per_code: Mapped[int] = mapped_column(server_default=text("1"))
+    created_by: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+
+
+class Voucher(Base):
+    __tablename__ = "vouchers"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("app.users.id"), primary_key=True)
+    batch_id: Mapped[UUID] = mapped_column(ForeignKey("app.voucher_batches.id"))
+    serial: Mapped[int]
+    cancelled_at: Mapped[datetime | None]
+    printed_at: Mapped[datetime | None]
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID | None]
+    alert_key: Mapped[str]
+    subject: Mapped[str] = mapped_column(server_default=text("''"))
+    severity: Mapped[str]
+    detail: Mapped[Json] = mapped_column(server_default=text("'{}'"))
+    opened_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    resolved_at: Mapped[datetime | None]
+
+
+class BulkOperation(Base):
+    __tablename__ = "bulk_operations"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    kind: Mapped[str]
+    status: Mapped[str]
+    parameters: Mapped[Json] = mapped_column(server_default=text("'{}'"))
+    total: Mapped[int] = mapped_column(server_default=text("0"))
+    succeeded: Mapped[int] = mapped_column(server_default=text("0"))
+    problems: Mapped[list[Json]] = mapped_column(JSONB, server_default=text("'[]'"))
+    undo_data: Mapped[Json | None]
+    undo_until: Mapped[datetime | None]
+    created_by: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=_NOW)
+    finished_at: Mapped[datetime | None]
+
+
+class StoredFile(Base):
+    __tablename__ = "files"
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=_UUID)
+    tenant_id: Mapped[UUID]
+    purpose: Mapped[str]
+    media_type: Mapped[str]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[bytes]
+    content: Mapped[bytes]

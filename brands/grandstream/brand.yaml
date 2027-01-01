@@ -1,0 +1,17 @@
+schema: 1
+key: grandstream
+name: "Grandstream"
+order: 120
+kinds: [router, access_point, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified", note: { en: "Safe way: a bandwidth rule in the Grandstream page", ar: "الطريقة المضمونة: «Bandwidth rule» في صفحة Grandstream" } }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "unverified" }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence:
+  - { about: guest_page, source: "https://documentation.grandstream.com/wp-content/uploads/2021/12/Captive_Portal_Radius_Authentication.pdf" }

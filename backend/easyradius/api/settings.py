@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from zoneinfo import available_timezones
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends, Response
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 from sqlalchemy import select
 
-from ..core import crypto, ratelimit, settings, webcert
+from ..core import crypto, files, ratelimit, settings, system, webcert
 from ..core.audit import difference, record
 from ..core.db import system_session
 from ..core.errors import AppError
@@ -19,6 +19,7 @@ from .schemas import Done, Email, Language, Name, Shape
 
 router = APIRouter(tags=["Settings"])
 Manager = Annotated[Caller, Depends(needs("settings.manage"), scope="function")]
+Overview = Annotated[Caller, Depends(needs("dashboard.view"), scope="function")]
 Certificates = Annotated[Caller, Depends(needs("certificates.manage"), scope="function")]
 CertificatesAgain = Annotated[Caller, Depends(needs("certificates.manage", password_again=True), scope="function")]
 _ZONES = frozenset(available_timezones())
@@ -35,6 +36,20 @@ class OrganizationSettings(Shape):
     time_zone: Annotated[str, AfterValidator(_zone)]
     default_language: Language
     digits: Literal["western", "arabic"]
+
+
+class OrganizationInfo(OrganizationSettings):
+    has_logo: bool
+
+
+class ServerAddress(Shape):
+    """Empty: the server finds its own address."""
+
+    address: Annotated[str, Field(max_length=253, pattern=r"^[A-Za-z0-9]([A-Za-z0-9.:-]*[A-Za-z0-9])?$")] | None = None
+
+
+class ServerInfo(ServerAddress):
+    used: str
 
 
 class EmailSettings(BaseModel):
@@ -89,19 +104,64 @@ class CertificateChange(Shape):
 
 # ---------------------------------------------------------------- organization
 @router.get("/settings/organization")
-def organization(who: Manager) -> OrganizationSettings:
-    return OrganizationSettings.model_validate(who.tenant, from_attributes=True)
+def organization(who: Manager) -> OrganizationInfo:
+    given = {k: getattr(who.tenant, k) for k in OrganizationSettings.model_fields}
+    return OrganizationInfo(**given, has_logo=who.tenant.logo_file_id is not None)
+
+
+@router.get("/settings/organization/logo", response_class=Response)
+def read_logo(who: Overview) -> Response:
+    found = files.logo(who.db, who.tenant)
+    if found is None:
+        raise AppError("not_found")
+    return Response(found, media_type="image/png")
+
+
+@router.put("/settings/organization/logo")
+def change_logo(
+    who: Manager, content: Annotated[bytes, Body(media_type="application/octet-stream", max_length=3_000_000)]
+) -> Done:
+    """PNG, JPEG or WebP. Shown on vouchers, and later on the pages for guests."""
+    files.set_logo(who.db, who.tenant, content)
+    record(who.db, who.actor, who.tenant.id, "settings.changed", "settings", "logo")
+    return Done()
+
+
+@router.delete("/settings/organization/logo")
+def remove_logo(who: Manager) -> Done:
+    files.set_logo(who.db, who.tenant, None)
+    record(who.db, who.actor, who.tenant.id, "settings.changed", "settings", "logo")
+    return Done()
+
+
+@router.get("/settings/server")
+def read_server(who: Manager) -> ServerInfo:
+    with system_session() as db:
+        chosen = settings.load(db, "server", settings.Server)
+        return ServerInfo(address=chosen.address if chosen else None, used=system.server_address(db))
+
+
+@router.put("/settings/server")
+def change_server(data: ServerAddress, who: Manager) -> ServerInfo:
+    """The address that routers use to reach this server. It is written into all setup instructions."""
+    before = read_server(who).address
+    with system_session() as db:
+        settings.save(db, "server", settings.Server(address=data.address), admin=who.admin.id)
+    changes = difference({"address": before}, {"address": data.address})
+    if changes:
+        record(who.db, who.actor, who.tenant.id, "settings.changed", "settings", "server", None, changes)
+    return read_server(who)
 
 
 @router.patch("/settings/organization")
-def change_organization(data: OrganizationSettings, who: Manager) -> OrganizationSettings:
-    before = organization(who).model_dump()
+def change_organization(data: OrganizationSettings, who: Manager) -> OrganizationInfo:
+    before = organization(who).model_dump(exclude={"has_logo"})
     for field, value in data.model_dump().items():
         setattr(who.tenant, field, value)
     changes = difference(before, data.model_dump())
     if changes:
         record(who.db, who.actor, who.tenant.id, "settings.changed", "settings", "organization", None, changes)
-    return data
+    return organization(who)
 
 
 # ---------------------------------------------------------------- sign-in safety

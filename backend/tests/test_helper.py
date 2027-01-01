@@ -111,7 +111,7 @@ def test_test_only(helper, control, tmp_path):
     helper.good_config = False
     assert helper.handle("config_test", {"files": files()})["result"] == "rejected"
     assert control.calls == []
-    assert list((tmp_path / "radius").iterdir()) == []
+    assert [p for p in (tmp_path / "radius").rglob("*") if p.is_file()] == []  # only the empty folder for routers
 
 
 @pytest.mark.parametrize(
@@ -165,6 +165,7 @@ class Tls:
                 )
                 _, certificate, key = line.split()
                 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
                 if self.works:
                     context.load_cert_chain(certificate, key)
                 with context.wrap_socket(plain, server_side=True) as secure:

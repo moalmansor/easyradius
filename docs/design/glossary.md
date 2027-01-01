@@ -2,7 +2,7 @@
 
 The single list of words for screens, help, emails, guides and error messages, in both languages. The code uses [glossary.yaml](../../glossary/glossary.yaml), and CI fails when a word from "Never on main screens" appears outside an Advanced section.
 
-A native Arabic speaker should review the Arabic column before Phase 2 ends.
+The owner, a native speaker, reviewed and approved the Arabic on 1 January 2027.
 
 ## 1 Things
 

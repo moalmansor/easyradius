@@ -92,8 +92,8 @@ def test_configuration():
     )
     everything = "\n".join(files.values())
     assert all(text.startswith("# managed by EasyRADIUS") for text in files.values())
-    assert everything.count("require_message_authenticator = yes") == 2
-    assert everything.count("limit_proxy_state = yes") == 2
+    assert everything.count("require_message_authenticator = yes") == 4  # our own logins and "status", IPv4 and IPv6
+    assert everything.count("limit_proxy_state = yes") == 4
     assert "read_clients = no" in everything and "suppress_secrets = yes" in everything
     assert "ipv6addr = ::" in files["sites-enabled/main"]
     assert "pw" not in re.findall(r'"([^"]*)"', everything)  # the test password is not in any file

@@ -17,7 +17,7 @@ from starlette.exceptions import HTTPException
 from ..core import settings, system
 from ..core.db import engine, system_session
 from ..core.errors import AppError
-from . import admins, auth, me, overview
+from . import admins, auth, devices, imports, me, overview, plans, tools, users, vouchers
 from . import settings as settings_api
 from .deps import language
 
@@ -39,8 +39,9 @@ app = FastAPI(
     docs_url=None,  # the page of FastAPI loads programs from other websites
     redoc_url=None,
 )
-for part in (auth.router, me.router, admins.router, settings_api.router, overview.router):
-    app.include_router(part, prefix="/api/v1")
+PARTS = (auth, me, admins, settings_api, overview, imports, users, plans, vouchers, devices, tools)
+for part in PARTS:
+    app.include_router(part.router, prefix="/api/v1")
 
 
 def _answer(request: Request, error: AppError) -> JSONResponse:
@@ -76,6 +77,16 @@ def _invalid(request: Request, error: RequestValidationError) -> JSONResponse:
             kind = "time_zone"
         if reason == "idle_longer_than_total":
             where, kind = ["idle_minutes"], "idle"
+        kind = {"not_a_router": "router", "web_address": "web"}.get(reason, kind)
+        if found["type"].startswith(("greater_than", "less_than")):
+            kind = "number"
+        last = where[-1] if where else ""
+        if last == "address" or (len(where) > 1 and where[-2] == "address"):
+            where, kind = ["address"], kind if kind in {"needed", "router"} else "address"
+        if last == "username" and found["type"] == "string_pattern_mismatch":
+            kind = "name"
+        if last == "password" and found["type"] in {"string_too_short", "string_pattern_mismatch"}:
+            kind = "password"
         if where and where[-1] in {"email", "to", "from_address"} and kind == "wrong":
             kind = "email"
         answer["fields"].append({"field": ".".join(where), "message": i18n.text(chosen, "fields", kind)})

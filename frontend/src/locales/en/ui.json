@@ -30,14 +30,26 @@
     "search": "Search",
     "more": "Show more",
     "yes": "yes",
-    "no": "no"
+    "no": "no",
+    "undo": "Undo",
+    "undone": "Taken back.",
+    "delete": "Delete",
+    "rename": "Rename",
+    "choose": "Please choose",
+    "unlimited": "Unlimited"
   },
   "menu": {
     "title": "Main menu",
     "home": "Home",
     "settings": "Settings",
     "account": "My account",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "users": "Users",
+    "plans": "Plans",
+    "devices": "Routers",
+    "guests": "Guests",
+    "tools": "Help & tools",
+    "more": "More"
   },
   "errors": {
     "offline": {
@@ -85,7 +97,14 @@
     "letsEncryptEmail": "Email for warnings",
     "search": "Search by name",
     "action": "Kind of change",
-    "period": "Time"
+    "period": "Time",
+    "userName": "User name",
+    "fullName": "Full name",
+    "plan": "Plan",
+    "phone": "Phone",
+    "notes": "Notes",
+    "endsOn": "Ends on",
+    "referenceNumber": "Student or employee number"
   },
   "password": {
     "show": "Show the password",
@@ -98,7 +117,7 @@
     "level4": "Strong",
     "yours": "Your password",
     "againTitle": "Is it you?",
-    "againText": "This is an important change, so please type your password again."
+    "againText": "To keep this safe, please type your password again."
   },
   "signIn": {
     "title": "Sign in",
@@ -155,7 +174,29 @@
     "protect": "Protect this dashboard",
     "twoFactorOn": "Two-factor sign-in is on for you.",
     "twoFactorOff": "Two-factor sign-in is off. Turn it on, so that a stolen password is not enough.",
-    "addAdmin": "Add a second admin in case you lose access"
+    "addAdmin": "Add a second admin in case you lose access",
+    "numbers": {
+      "online": "Online now",
+      "users": "Users",
+      "failed": "Failed sign-ins today",
+      "routers": "Routers online"
+    },
+    "setup": {
+      "title": "The setup is not finished",
+      "text": "You can continue where you stopped.",
+      "button": "Continue the setup"
+    },
+    "start": {
+      "title": "Getting started",
+      "device": "Add a router",
+      "user": "Add a user",
+      "test": "Test a login",
+      "vouchers": "Create guest vouchers",
+      "backups": "Make a first backup",
+      "backupsText": "Run this on the server:",
+      "hide": "I don't need this",
+      "open": "not done yet"
+    }
   },
   "health": {
     "unknown": "We could not check this.",
@@ -226,6 +267,18 @@
     "audit-log": {
       "title": "Who changed what",
       "text": "Every admin action"
+    },
+    "connections": {
+      "title": "How people connect",
+      "text": "Wi-Fi, guest page, VPN and cables"
+    },
+    "server": {
+      "title": "Address of this server",
+      "text": "What your routers use to reach it"
+    },
+    "vouchers": {
+      "title": "Voucher cards",
+      "text": "What is printed besides the code"
     }
   },
   "organization": {
@@ -233,7 +286,11 @@
     "useZone": "Use {{zone}}",
     "western": "123",
     "arabic": "١٢٣",
-    "example": "Dates will look like this: {{example}}"
+    "example": "Dates will look like this: {{example}}",
+    "logo": "Logo",
+    "logoHint": "Printed on vouchers. PNG, JPG or WebP, up to 2 MB.",
+    "logoNow": "Your logo",
+    "logoRemove": "Remove the logo"
   },
   "security": {
     "twoFactorHint": "Admins without it set it up at their next sign-in.",
@@ -409,7 +466,12 @@
       "password": "Passwords",
       "two_factor": "Two-factor sign-in",
       "settings": "Settings",
-      "web_certificate": "Web page certificate"
+      "web_certificate": "Web page certificate",
+      "user": "Users",
+      "plan": "Plans",
+      "device": "Routers",
+      "voucher": "Vouchers",
+      "site": "Sites"
     },
     "action": {
       "login": {
@@ -432,7 +494,9 @@
         "off": "Two-factor turned off"
       },
       "settings": {
-        "changed": "Settings changed"
+        "changed": "Settings changed",
+        "connections": "How people connect changed",
+        "vouchers": "Voucher cards changed"
       },
       "web_certificate": {
         "changed": "Web page certificate changed"
@@ -441,20 +505,73 @@
         "ended": "Signed out on another device"
       },
       "setup": {
-        "claimed": "First admin created"
+        "claimed": "First admin created",
+        "finished": "Setup finished"
       },
       "backup": {
-        "restored": "Backup restored"
+        "restored": "Backup restored",
+        "created": "Backup made"
       },
       "config": {
         "rollback": "Went back to an earlier configuration"
+      },
+      "user": {
+        "created": "User added",
+        "changed": "User changed",
+        "pause": "Paused",
+        "disable": "Disabled",
+        "enable": "Enabled",
+        "delete": "Deleted",
+        "restore": "Brought back",
+        "move": "Moved to another plan",
+        "extend": "Extended",
+        "set_end": "End date changed",
+        "import": "Users imported",
+        "limits": "Personal limits changed",
+        "password_reset": "Password of a user reset",
+        "undo": "Change taken back",
+        "year_change": "New school year"
+      },
+      "plan": {
+        "created": "Plan added",
+        "changed": "Plan changed",
+        "default": "Plan for new users chosen",
+        "deleted": "Plan deleted"
+      },
+      "device": {
+        "created": "Router added",
+        "changed": "Router changed",
+        "deleted": "Router deleted",
+        "restored": "Router brought back",
+        "new_password": "New password for a router",
+        "password_shown": "Password of a router shown",
+        "older_allowed": "Older method allowed for a router",
+        "older_refused": "Older method switched off for a router"
+      },
+      "site": {
+        "created": "Site added",
+        "changed": "Site renamed",
+        "deleted": "Site deleted"
+      },
+      "voucher": {
+        "created": "Vouchers created",
+        "cancelled": "Codes cancelled",
+        "restored": "Codes allowed again"
+      },
+      "tools": {
+        "test_login": "Login tested"
+      },
+      "alert": {
+        "resolved": "Notice closed"
       }
     },
     "place": {
       "organization": "Organization and language",
       "security": "Sign-in rules for admins",
       "email": "Email",
-      "web": "Web page certificate"
+      "web": "Web page certificate",
+      "logo": "Logo",
+      "server": "Address of this server"
     },
     "value": {
       "super_admin": "Super admin",
@@ -474,7 +591,14 @@
       "light": "light",
       "dark": "dark",
       "western": "123",
-      "arabic": "١٢٣"
+      "arabic": "١٢٣",
+      "active": "can connect",
+      "paused": "paused",
+      "first_login": "the first sign-in",
+      "creation": "the moment it is added",
+      "refuse": "lets nobody new in",
+      "known_devices": "lets in known devices",
+      "everyone": "lets everyone in"
     },
     "field": {
       "name": "Name",
@@ -499,7 +623,954 @@
       "password": "Password",
       "from_address": "Sender address",
       "from_name": "Sender name",
-      "mode": "Kind"
+      "mode": "Kind",
+      "full_name": "Full name",
+      "phone": "Phone",
+      "reference_number": "Number",
+      "notes": "Notes",
+      "plan": "Plan",
+      "plan_id": "Plan",
+      "expires_at": "Ends on",
+      "status": "Status",
+      "people": "People",
+      "skipped": "Left as they were",
+      "moved": "Moved",
+      "new": "New",
+      "changed": "Changed",
+      "codes": "Codes",
+      "quantity": "How many",
+      "people_per_code": "People per code",
+      "valid_for_seconds": "Valid for (seconds)",
+      "valid_from": "Time starts with",
+      "use_before": "Use before",
+      "description": "Description",
+      "down_kbps": "Download (kbps)",
+      "up_kbps": "Upload (kbps)",
+      "max_devices": "Devices at once",
+      "unlimited": "Without a limit",
+      "hours": "Allowed hours",
+      "address": "Address",
+      "brand": "Brand",
+      "model": "Kind",
+      "kind": "Kind",
+      "site_id": "Site",
+      "location_note": "Where it stands",
+      "interim_seconds": "Reports every (seconds)",
+      "when_server_down": "If this server can't be reached",
+      "secure_wifi": "Secure Wi-Fi",
+      "guest_page": "Guest login page",
+      "vpn": "VPN",
+      "cable": "Network cables",
+      "wifi_name": "Wi-Fi name",
+      "login_page": "Login page",
+      "result": "Result"
+    }
+  },
+  "list": {
+    "choosePage": "Choose everyone on this page",
+    "choose": "Choose {{name}}",
+    "pages": "Pages",
+    "range": "{{from}} to {{to}} of {{total}}",
+    "before": "Back",
+    "next": "Next",
+    "clear": "Show everything",
+    "clearChoice": "Choose nobody",
+    "actions": "Actions"
+  },
+  "duration": {
+    "days_one": "1 day",
+    "days_other": "{{n}} days",
+    "hours_one": "1 hour",
+    "hours_other": "{{n}} hours",
+    "minutes_one": "1 minute",
+    "minutes_other": "{{n}} minutes",
+    "own": "Another time …",
+    "amount": "How long",
+    "unit": "Unit",
+    "names": {
+      "days": "Days",
+      "hours": "Hours",
+      "minutes": "Minutes"
+    }
+  },
+  "users": {
+    "text": "The people who can connect to your Wi-Fi.",
+    "total_one": "{{n}} person in the list",
+    "total_other": "{{n}} people in the list",
+    "found_one": "{{n}} person found",
+    "found_other": "{{n}} people found",
+    "add": "Add a user",
+    "addFirst": "Add your first user",
+    "import": "Import from a file",
+    "empty": "No users yet",
+    "emptyText": "Users are the people who can connect to your Wi-Fi. Add one by hand, or many from an Excel file.",
+    "nobodyFound": "Nobody found",
+    "nobodyFoundText": "Try fewer letters, or show everything.",
+    "search": "Name, email, phone or number",
+    "statusTitle": "Status",
+    "allPlans": "All plans",
+    "everyone": "Everyone",
+    "order": "Order",
+    "sort": {
+      "name": "By name",
+      "last_login": "Last signed in first",
+      "ends": "Ending soonest first",
+      "created": "Newest first"
+    },
+    "filter": {
+      "active": "Can connect",
+      "online": "Online now",
+      "offline": "Offline",
+      "ending": "Ending within 7 days",
+      "expired": "Expired",
+      "paused": "Paused",
+      "disabled": "Disabled",
+      "never": "Never signed in",
+      "deleted": "Deleted in the last 24 hours"
+    },
+    "status": {
+      "active": "Offline",
+      "paused": "Paused",
+      "disabled": "Disabled",
+      "expired": "Expired",
+      "deleted": "Deleted"
+    },
+    "online": "Online",
+    "noPlan": "No plan",
+    "ends": "Ends",
+    "noEnd": "Never",
+    "lastLogin": "Last signed in",
+    "never": "Not yet",
+    "userNameHint": "People type this when they connect. Letters, digits, dot, dash and underscore.",
+    "makePassword": "Make a good password for me",
+    "makePasswordText": "Easy to read and to type. You see it once.",
+    "typePassword": "I type one myself",
+    "passwordFor": "Password for this person",
+    "vpnPassword": "Password for an old VPN device",
+    "vpnPasswordText": "Made by the system. Needed only when the normal password doesn't work with your VPN.",
+    "endsHint": "Leave it empty if the person may always connect. The day itself still counts.",
+    "more": "Email, phone, number and notes",
+    "moreFilled": "Something is filled in here.",
+    "added": "The user is ready",
+    "onlyOnce": "Copy the password now",
+    "onlyOnceText": "For safety we can't show it again. Give it to {{name}}, or make a new one later.",
+    "ownPassword": "{{name}} can sign in with the password that you typed.",
+    "chosen_one": "{{n}} person chosen",
+    "chosen_other": "{{n}} people chosen",
+    "chooseAll_one": "Choose the one person found",
+    "chooseAll_other": "Choose all {{n}} people found",
+    "changed_one": "{{n}} person changed.",
+    "changed_other": "{{n}} people changed.",
+    "skipped_one": "{{n}} has no end date and stays as it is.",
+    "skipped_other": "{{n}} have no end date and stay as they are.",
+    "move": "Move to another plan",
+    "newPlan": "New plan",
+    "extend": "Extend",
+    "extendText": "The new time is added to the end date. If the person has already expired, it counts from now.",
+    "extendBy": "Extend by",
+    "extendButton_one": "Extend by 1 day",
+    "extendButton_other": "Extend by {{n}} days",
+    "pause": "Pause",
+    "resume": "Resume",
+    "disable": "Disable",
+    "enable": "Enable",
+    "restore": "Bring back",
+    "resetPassword": "Reset password",
+    "resetText": "The old password of {{name}} stops working at once.",
+    "newPasswordMade": "The new password is ready",
+    "edit": "Edit user",
+    "about": "About this person",
+    "pausedUntil": "Paused until",
+    "created": "Added",
+    "logins": "Sign-in history",
+    "noLogins": "No sign-ins yet. They appear here as soon as this person connects.",
+    "result": "Result",
+    "when": "When",
+    "where": "Where",
+    "device": "Device address (MAC)",
+    "testLogin": "Test from this page",
+    "bulk": {
+      "move": {
+        "button_one": "Move {{n}} person",
+        "button_other": "Move {{n}} people"
+      },
+      "extend": {
+        "button_one": "Extend {{n}} person",
+        "button_other": "Extend {{n}} people"
+      },
+      "pause": {
+        "title_one": "Pause {{n}} person?",
+        "title_other": "Pause {{n}} people?",
+        "text": "New sign-ins are refused until you choose Resume. Connections that are open now stay open until they end.",
+        "button_one": "Pause {{n}} person",
+        "button_other": "Pause {{n}} people"
+      },
+      "disable": {
+        "title_one": "Disable {{n}} person?",
+        "title_other": "Disable {{n}} people?",
+        "text": "New sign-ins are refused until you choose Enable. Connections that are open now stay open until they end.",
+        "button_one": "Disable {{n}} person",
+        "button_other": "Disable {{n}} people"
+      },
+      "delete": {
+        "title_one": "Delete {{n}} person?",
+        "title_other": "Delete {{n}} people?",
+        "text": "They can't sign in any more. You can bring them back for 24 hours, then they are gone for good.",
+        "button_one": "Delete {{n}} person",
+        "button_other": "Delete {{n}} people"
+      }
+    },
+    "one": {
+      "pause": {
+        "title": "Pause {{name}}?",
+        "done": "{{name}} is paused."
+      },
+      "disable": {
+        "title": "Disable {{name}}?",
+        "done": "{{name}} is disabled."
+      },
+      "enable": {
+        "done": "{{name}} can connect again."
+      },
+      "delete": {
+        "title": "Delete {{name}}?",
+        "done": "{{name}} is deleted."
+      }
+    }
+  },
+  "limits": {
+    "title": "Speed and devices",
+    "text": "Only for this person. Leave a field empty to use the plan.",
+    "down": "Download",
+    "up": "Upload",
+    "devices": "Devices at once",
+    "own": "own limit",
+    "change": "Change for this person",
+    "remove": "Use the plan again",
+    "asPlan": "As in the plan",
+    "noSpeedLimit": "No speed limit",
+    "noDeviceLimit": "Any number of devices",
+    "nextLogin": "The change works from the next sign-in on."
+  },
+  "methods": {
+    "title": "Where this password works",
+    "secure_wifi": "Secure Wi-Fi with company accounts",
+    "guest_page": "Login page in the browser",
+    "vpn": "VPN with the usual method (MS-CHAPv2)",
+    "old_vpn": "VPN with the old method (CHAP)",
+    "kind": {
+      "nt": "Stored so that it works almost everywhere. Nobody can read it, not even us.",
+      "pbkdf2": "Stored in the strongest way, which works only on a login page. If you add secure Wi-Fi or VPN, give this person a new password.",
+      "vpn": "Made by the system for an old VPN device, so it works everywhere.",
+      "none": "This person has no password yet. Choose “Reset password”."
+    }
+  },
+  "reason": {
+    "ok": {
+      "title": "Connected",
+      "fix": "–"
+    },
+    "wrong_password": {
+      "title": "Wrong password",
+      "fix": "Check capital letters and the keyboard language, or reset the password."
+    },
+    "unknown_user": {
+      "title": "Nobody has this user name",
+      "fix": "Check the spelling, or add the user."
+    },
+    "method_not_supported": {
+      "title": "This password doesn't work with this way of connecting",
+      "fix": "Open the user and choose “Reset password”. For an old VPN, choose the password for old VPN devices."
+    },
+    "voucher_cancelled": {
+      "title": "This code was cancelled",
+      "fix": "Give the guest another code, or allow this one again under Guests."
+    },
+    "voucher_expired": {
+      "title": "This code has ended",
+      "fix": "Give the guest a new code."
+    },
+    "device_address_missing": {
+      "title": "The router didn't say which device it was",
+      "fix": "Codes for several people need the device address. Check the setup instructions of this router."
+    },
+    "code_full": {
+      "title": "Everyone this code is for has used it",
+      "fix": "Give the guest another code, or create codes for more people."
+    },
+    "disabled": {
+      "title": "This account is disabled",
+      "fix": "Open the user and choose “Enable”."
+    },
+    "paused": {
+      "title": "This account is paused",
+      "fix": "Open the user and choose “Resume”."
+    },
+    "expired": {
+      "title": "This account has ended",
+      "fix": "Open the user and choose “Extend”."
+    },
+    "outside_hours": {
+      "title": "Outside the allowed hours",
+      "fix": "Wait for the allowed time, or change the hours of the plan."
+    },
+    "too_many_devices": {
+      "title": "Too many devices at once",
+      "fix": "Turn off Wi-Fi on another device and wait a few minutes, or allow more devices."
+    },
+    "router_admin_login": {
+      "title": "Tried to open the router's own admin page",
+      "fix": "This is always refused. Use the router's own account to manage it."
+    },
+    "unknown_device": {
+      "title": "The request came from a router that is not in the list",
+      "fix": "Add the router under Routers."
+    },
+    "unknown_error": {
+      "title": "The login service could not decide",
+      "fix": "Try again in a minute. If it stays like this, look at System health on the home page."
+    }
+  },
+  "import": {
+    "title": "Import users",
+    "text": "Add many people at once from an Excel or CSV file.",
+    "step1": "1. Get the template",
+    "step1Text": "Fill in one line for each person. Only the user name is needed. Empty passwords are made for you.",
+    "template": {
+      "xlsx": "Template for Excel",
+      "csv": "Template as CSV"
+    },
+    "step2": "2. Choose your file",
+    "file": "Excel or CSV file",
+    "update": "Also update people who exist already",
+    "updateText": "Their passwords never change here.",
+    "reading": "Reading the file …",
+    "step3": "3. Check and save",
+    "nothingYet": "Nothing is saved until you press the button below.",
+    "ready_one": "{{n}} person is ready",
+    "ready_other": "{{n}} people are ready",
+    "wrong_one": "{{n}} line needs fixing",
+    "wrong_other": "{{n}} lines need fixing",
+    "wrongText": "These lines are left out. Correct them in your file and choose it again, or go on without them.",
+    "saveProblems": "Save this list",
+    "row": "Line",
+    "problem": "Problem",
+    "fix": "How to fix it",
+    "suggestion": "Right would be:",
+    "ignored": "We don't know these columns and leave them out:",
+    "sample": "The first lines, as they will be saved",
+    "button_one": "Save {{n}} person",
+    "button_other": "Save {{n}} people",
+    "done_one": "{{n}} person saved.",
+    "done_other": "{{n}} people saved.",
+    "passwords_one": "{{n}} new password",
+    "passwords_other": "{{n}} new passwords",
+    "passwordsText": "We made these passwords. Save the list now, because we can't show it again. Delete the file after you have handed them out.",
+    "savePasswords": "Save the list of passwords",
+    "toUsers": "Go to the users",
+    "problems": {
+      "name_needed": {
+        "title": "The user name is missing",
+        "fix": "Write a user name in this line."
+      },
+      "name_wrong": {
+        "title": "This user name has signs that don't work",
+        "fix": "Use letters, digits, dot, dash and underscore, without spaces."
+      },
+      "name_taken": {
+        "title": "This user name exists already",
+        "fix": "Change it, or tick “Also update people who exist already”."
+      },
+      "twice": {
+        "title": "This person is in the file twice",
+        "fix": "Keep only one of the lines."
+      },
+      "plan_unknown": {
+        "title": "There is no plan with this name",
+        "fix": "Write the name exactly as on the Plans page, or add the plan first."
+      },
+      "email_wrong": {
+        "title": "This email address is not complete",
+        "fix": "It should look like sara@example.com."
+      },
+      "date_wrong": {
+        "title": "We can't read this date",
+        "fix": "Write it like 2027-06-30."
+      },
+      "password_wrong": {
+        "title": "This password can't be used",
+        "fix": "Use at least 8 characters, or leave it empty and we make one."
+      },
+      "number_taken": {
+        "title": "Somebody else has this number",
+        "fix": "Check the number of the student or employee."
+      },
+      "number_needed": {
+        "title": "The number is missing",
+        "fix": "We need the student or employee number to find the person."
+      },
+      "number_unknown": {
+        "title": "Nobody has this number",
+        "fix": "Check the number, or add the person first."
+      },
+      "too_long": {
+        "title": "A text in this line is too long",
+        "fix": "Shorten the name, the number or the notes."
+      }
+    }
+  },
+  "year": {
+    "title": "New school year",
+    "text": "Move whole classes to their new plan, and close the accounts of those who left.",
+    "step1": "1. Prepare the file",
+    "step1Text": "One line for each person, with these columns:",
+    "columns": {
+      "number": "Number: the student or employee number. We find the person by it.",
+      "plan": "Plan: the plan for the new year",
+      "ends": "Ends on: the last day, if you like"
+    },
+    "moves_one": "{{n}} person changes",
+    "moves_other": "{{n}} people change",
+    "leaving": "Not in the file",
+    "button_one": "Change {{n}} person",
+    "button_other": "Change {{n}} people",
+    "leave": "Disable people who are not in the file",
+    "whichPlans": "Look only at people who have one of these plans now:",
+    "leaves_one": "{{n}} person is not in the file",
+    "leaves_other": "{{n}} people are not in the file",
+    "nobodyLeaves": "Everyone on these plans is in the file."
+  },
+  "plans": {
+    "text": "A plan decides the speed, the hours and how many devices. Each user has one plan.",
+    "add": "Add a plan",
+    "addText": "Start from an example and change what you like.",
+    "addFirst": "Add your first plan",
+    "create": "Create the plan",
+    "empty": "No plans yet",
+    "emptyText": "A plan decides the speed, the hours and how many devices. Most places need two or three.",
+    "template": "Start from",
+    "templates": {
+      "staff": "Staff",
+      "students": "Students",
+      "guests": "Guests",
+      "management": "Management",
+      "unlimited": "Unlimited"
+    },
+    "name": "Name of the plan",
+    "description": "Description",
+    "noSpeedLimit": "No speed limit",
+    "deviceCount_one": "1 device",
+    "deviceCount_other": "{{n}} devices",
+    "users_one": "{{n}} user",
+    "users_other": "{{n}} users",
+    "showUsers": "Show them",
+    "isDefault": "New users get this plan",
+    "makeDefault": "Use for new users",
+    "moreLater": "You can add hours, devices and more later on the Plans page.",
+    "validFor": "Valid for",
+    "validHint": "After this time the person can't connect until you extend the account.",
+    "noEnd": "No end",
+    "validFrom": "The time starts",
+    "fromFirstLogin": "with the first sign-in",
+    "fromCreation": "when the user is added",
+    "hours": "Allowed hours",
+    "always": "At any time",
+    "limitHours": "Allow only certain hours",
+    "addHours": "Add more hours",
+    "removeHours": "Remove these hours",
+    "start": "From",
+    "end": "to",
+    "nextMorning": "Until the next morning.",
+    "allDay": "The whole day.",
+    "copy": "Make a copy",
+    "copyText": "The copy has the same limits and no users yet.",
+    "copyName": "{{name}} (copy)",
+    "delete": "Delete {{name}}?",
+    "deleteText": "The plan disappears from all lists. Users keep their accounts.",
+    "deleted": "The plan is deleted.",
+    "moveTo": "Its users and codes get this plan",
+    "moveAndDelete_one": "Move {{n}} user and delete",
+    "moveAndDelete_other": "Move {{n}} users and delete",
+    "support": {
+      "no": "Your {{brand}} doesn't take a speed from here. Set the speed on the device itself.",
+      "partial": "Your {{brand}} takes the speed only in some models or versions, or needs an extra step. Look at “What this device can do” on its page.",
+      "unverified": "We have not tested the speed limit with {{brand}} yet. Please try it once with a phone."
+    }
+  },
+  "devices": {
+    "title": "Routers & access points",
+    "text": "The boxes that ask this system who may connect.",
+    "add": "Add a router",
+    "empty": "No routers yet",
+    "emptyText": "Add the box that makes your Wi-Fi. We show you every step for your brand.",
+    "unknown": "An unknown device wants to talk to this server",
+    "unknownText": "{{address}} tried it {{when}}. Is it your router or access point?",
+    "addThis": "Add this device",
+    "ignore": "Ignore",
+    "status": {
+      "online": "Online",
+      "quiet": "No contact lately",
+      "never": "Never talked to us",
+      "password_wrong": "Its password is wrong",
+      "older_method": "Uses an older, less safe method"
+    },
+    "lastContact": "Last contact {{when}}",
+    "lastContactTitle": "Last contact",
+    "whichBrand": "Which brand is it?",
+    "brand": "Brand",
+    "brandHint": "If you change it, we switch everything for the new brand.",
+    "model": "Kind",
+    "nameHint": "For example: Reception",
+    "address": "Its address in your network",
+    "addressHint": "It looks like 192.168.1.1. You find it in the router's own page or app.",
+    "site": "Site",
+    "place": "Where it stands",
+    "placeHint": "For example: first floor, server room",
+    "kind": "What it is",
+    "kinds": {
+      "router": "Router",
+      "access_point": "Access point",
+      "controller": "Controller for access points",
+      "switch": "Switch"
+    },
+    "interim": "It reports the use every",
+    "interimHint": "Shorter is more exact, longer is easier for a weak router.",
+    "samePassword": "This brand uses one password for all its access points. We take the one of {{name}}.",
+    "publicOk": "Yes, this is right",
+    "instructions": "Setup instructions",
+    "edit": "Edit router",
+    "about": "About this device",
+    "can": "What this device can do",
+    "deleted": "{{name}} is deleted.",
+    "passwordChanged": "There is a new password. Copy it into the router now.",
+    "vpnLooksLikeLogin": "With this device, we can't always tell a VPN login from a login to its own admin page. Don't let it ask this server for its admins.",
+    "features": {
+      "speed_limit": "Speed limits",
+      "change_speed_now": "Change speed during a connection",
+      "disconnect": "Disconnect button",
+      "separate_network": "Separate networks",
+      "guest_page": "Guest login page"
+    },
+    "support": {
+      "yes": "yes",
+      "no": "no",
+      "partial": "partly",
+      "unverified": "not tested yet"
+    },
+    "older": {
+      "title": "This device uses an older, less safe method",
+      "text": "We don't answer it, because others in your network could fake the answers. Please update its software first.",
+      "allowed": "You allowed it for this device. Update its software when you can, and then switch this off.",
+      "allow": "Allow older devices here",
+      "stop": "Only the safe method again"
+    },
+    "ask": {
+      "delete": {
+        "title": "Delete {{name}}?",
+        "text": "People can't sign in through this router any more. You can take this back for 24 hours.",
+        "button": "Delete"
+      },
+      "newPassword": {
+        "title": "New password for {{name}}?",
+        "text": "Nobody can sign in through this router until you have copied the new password into it.",
+        "button": "Make a new password"
+      },
+      "older": {
+        "title": "Allow the older method for {{name}}?",
+        "text": "Somebody in your network could then pretend to be this server and let strangers in. Do this only until the router is updated.",
+        "button": "Allow anyway"
+      }
+    }
+  },
+  "sites": {
+    "title": "Sites",
+    "text": "A site is a branch or a building with its own routers. Most places need only one.",
+    "name": "Name of a new site",
+    "newName": "New name for {{name}}",
+    "add": "Add the site",
+    "devices_one": "{{n}} router",
+    "devices_other": "{{n}} routers"
+  },
+  "guide": {
+    "title": "Do this in your {{brand}}",
+    "paste": "Copy this",
+    "checked": "Checked with: {{when}}",
+    "sections": {
+      "guest_login": "If guests sign in on a page",
+      "vpn": "If people connect with a VPN"
+    },
+    "hidden": "The setup instructions are hidden",
+    "hiddenText": "They contain the password of this router. Type your own password once, and you see router passwords for 15 minutes.",
+    "show": "Show the instructions",
+    "until": "The router's password will be hidden at {{when}}"
+  },
+  "check": {
+    "title": "Check device",
+    "text": "Finished in the router? Press the button, then connect once with a phone or laptop. We tell you what arrives here.",
+    "button": "Check device",
+    "waiting": "Waiting for the router …",
+    "waitingText": "Connect now with a phone or laptop. Any user name will do.",
+    "good": "The device reached us.",
+    "goodText": "The password is right, and it reports the use, too.",
+    "noReports": "The password is right. Reports about the use have not arrived yet. They come after the first person is connected.",
+    "password_wrong": {
+      "title": "The router uses another password",
+      "fix": "Open the setup instructions, copy the password for this device again, and paste it into the router without spaces."
+    },
+    "older_method": {
+      "title": "The router uses an older, less safe method",
+      "fix": "Update the router's software. If there is no update, you can allow the older method on the page of this router."
+    },
+    "elsewhere": {
+      "title": "Something answered from another address",
+      "fix": "A device with the address {{address}} just talked to us. If this is your router, correct its address here."
+    },
+    "nothing": {
+      "title": "Nothing arrived from this router",
+      "login": "Did you connect with a phone while we were waiting? The router asks us only when somebody connects.",
+      "address": "Is {{address}} really the address of the router?",
+      "password": "Did you enter this server's address in the router, and press Save there?",
+      "firewall": "Is there a firewall between the two? It must let the ports 1812 and 1813 (UDP) through."
+    }
+  },
+  "down": {
+    "title": "If this server can't be reached",
+    "text": "The router decides then what happens. Here you see how to choose it, and you write down what it does.",
+    "know": "What you should know",
+    "question": "What does your router do then?",
+    "choices": {
+      "refuse": {
+        "title": "It lets nobody new in",
+        "text": "The safest answer, and the usual one."
+      },
+      "known_devices": {
+        "title": "It lets in devices that it knows",
+        "text": "For example cameras and printers in a list of the router."
+      },
+      "everyone": {
+        "title": "It lets everyone in",
+        "text": "Nobody is checked until this server is back."
+      }
+    },
+    "everyoneWarning": "Then anybody nearby can use your network whenever this server restarts. For guests, always choose “lets nobody new in”.",
+    "save": "Save the answer",
+    "answered": "Answered on {{when}}",
+    "unknown": "Not answered yet",
+    "openTitle": "What happens if this server is off?",
+    "openText": "Nobody has answered this for the router yet. It takes one minute.",
+    "answer": "Answer now"
+  },
+  "vouchers": {
+    "title": "Guest vouchers",
+    "text": "Printed codes for visitors. One code is all they need.",
+    "create": "Create vouchers",
+    "createButton_one": "Create 1 voucher",
+    "createButton_other": "Create {{n}} vouchers",
+    "empty": "No vouchers yet",
+    "emptyText": "Create codes, print them, and hand one to each visitor.",
+    "ready": "The vouchers are ready",
+    "readyText": "Print them now, or later from the list.",
+    "print": {
+      "a4": "Print on A4",
+      "receipt": "Print on receipts"
+    },
+    "cardLanguage": "Language of the cards",
+    "card": "What is on the cards",
+    "batches": "Printed together",
+    "batch": "Printed together",
+    "everyBatch": "All",
+    "codes_one": "1 code",
+    "codes_other": "{{n}} codes",
+    "perCode_one": "for 1 person",
+    "perCode_other": "for {{n}} people each",
+    "allCodes": "All codes",
+    "code": "Code",
+    "search": "Search for a code",
+    "every": "All",
+    "status": {
+      "unused": "Unused",
+      "in_use": "In use",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
+    "noneFound": "No code found",
+    "usedBy": "Devices",
+    "of": "{{used}} of {{all}}",
+    "cancel": "Cancel the code",
+    "cancelTitle": "Cancel {{code}}?",
+    "cancelText": "Nobody can sign in with this code any more. You can allow it again later.",
+    "cancelled": "The code is cancelled.",
+    "worksAgain": "The code works again.",
+    "allowAgain": "Allow again",
+    "howMany": "How many",
+    "howManyHint": "Up to 1000 at a time",
+    "people": "People per code",
+    "peopleHint": "1 is the safest. Use more for a wedding or a conference with one code for all.",
+    "asPlan": "As in the plan",
+    "fromNow": "now",
+    "name": "Name for these vouchers",
+    "useBefore": "Must be used before the end of",
+    "planFirst": "You need a plan first",
+    "planFirstText": "The plan decides how fast guests are.",
+    "wifiName": "Name of your guest Wi-Fi",
+    "wifiNameHint": "Printed on the cards, so that guests choose the right network.",
+    "loginPage": "Address of the router's login page",
+    "loginPageHint": "With it, the picture on the card opens the page and fills in the code. Leave it empty if you don't know it."
+  },
+  "tools": {
+    "text": "Find out why something doesn't work, and what this system is made for."
+  },
+  "test": {
+    "title": "Test a login",
+    "text": "We check the user name and password exactly as your router would.",
+    "button": "Test a login",
+    "who": "User name or voucher code",
+    "passwordHint": "Leave it empty for a voucher code.",
+    "router": "As if it came from",
+    "anyRouter": "Any router",
+    "method": "Login method",
+    "methods": {
+      "pap": "Login page (PAP)",
+      "mschap": "Secure Wi-Fi and VPN (MS-CHAPv2)",
+      "chap": "Old VPN devices (CHAP)"
+    },
+    "works": "It works.",
+    "fails": "This login would be refused.",
+    "until": "Can stay until",
+    "sent": "What the router gets",
+    "nothingSent": "Only the yes. This brand takes no limits from here, or the plan has none.",
+    "open": "Open {{name}}"
+  },
+  "search": {
+    "title": "Search",
+    "text": "A name, a voucher code, a router, a plan, or an address",
+    "nothing": "Nothing found. Try fewer letters.",
+    "kind": {
+      "user": "User",
+      "voucher": "Voucher",
+      "device": "Router",
+      "plan": "Plan",
+      "session": "Online now"
+    }
+  },
+  "connections": {
+    "secure_wifi": {
+      "title": "Secure Wi-Fi with company accounts",
+      "text": "Each person signs in with their own name and password."
+    },
+    "guest_page": {
+      "title": "Guest login page",
+      "text": "For visitors, cafés and hotels."
+    },
+    "vpn": {
+      "title": "VPN",
+      "text": "For people who work from outside."
+    },
+    "cable": {
+      "title": "Network cables",
+      "text": "Asks for an account when somebody plugs in a cable."
+    },
+    "certificateLater": "Secure Wi-Fi also needs a certificate. Its setup comes with a later update. Your choice here already makes sure that new passwords will work with it.",
+    "needPassword_one": "{{n}} person has a password that only works on a login page, and needs a new one.",
+    "needPassword_other": "{{n}} people have a password that only works on a login page, and need a new one.",
+    "toUsers": "Go to the users"
+  },
+  "server": {
+    "address": "Address of this server",
+    "hint": "We found this address. Your routers use it to reach this server.",
+    "keep": "This address must not change. In your router, reserve it for this server (often called “address reservation” or “static lease”)."
+  },
+  "wizard": {
+    "step": "Step {{step}} of {{total}}",
+    "back": "Back",
+    "skip": "Skip for now",
+    "later": "Do this later",
+    "close": "Close and continue later",
+    "again": "Go through the setup again",
+    "againText": "Nothing that exists is changed or deleted.",
+    "change": "Change",
+    "finish": "Check everything and finish",
+    "toHome": "Go to the home page",
+    "selfTest": "Self-test",
+    "status": {
+      "done": "Done",
+      "skipped": "Skipped",
+      "open": "Not done yet"
+    },
+    "welcome": {
+      "text": "Let's set up your Wi-Fi. It takes about 10 minutes, and you can stop and continue at any time.",
+      "language": "Choose your language",
+      "change": "You can change it at any time at the top of every page.",
+      "start": "Start"
+    },
+    "account": {
+      "title": "Create your admin account",
+      "phone": "Also ask for a code from my phone (recommended)",
+      "phoneText": "Protects you even if somebody learns your password. We set it up in the next step."
+    },
+    "two-factor": {
+      "title": "A code from your phone",
+      "text": "You need an app for codes, such as Google Authenticator or Microsoft Authenticator."
+    },
+    "organization": {
+      "title": "Your organization",
+      "text": "Shown on vouchers and emails.",
+      "short": "Organization",
+      "server": "Where your routers find this server"
+    },
+    "users": {
+      "title": "Where do your users come from?",
+      "text": "Users are the people who may connect.",
+      "short": "Users",
+      "here": "You create them here",
+      "hereText": "Best for shops, small schools and guests. Add them one by one, or many from an Excel file.",
+      "later": "Using accounts from Microsoft, Google or a Windows server comes with a later update."
+    },
+    "connections": {
+      "title": "How will people connect?",
+      "text": "Choose everything you need. You can change it later.",
+      "short": "How people connect"
+    },
+    "router": {
+      "title": "Add your router or access point",
+      "text": "The brand is usually on the front of the box, or on a label below.",
+      "short": "Router",
+      "have": "You already have this. Add another one below, or continue."
+    },
+    "plan": {
+      "title": "Your first plan",
+      "text": "A plan decides the speed. Start from an example.",
+      "short": "Plan",
+      "have": "You already have a plan."
+    },
+    "test": {
+      "title": "Try a login now",
+      "text": "We check it exactly as your router would.",
+      "short": "Test login",
+      "first": "First add one person. It can be you.",
+      "made": "{{name}} is ready",
+      "write": "Write the password down. We can't show it again."
+    },
+    "summary": {
+      "title": "Everything at a glance",
+      "text": "Check the list, then finish. You can change any line."
+    },
+    "tests": {
+      "services": {
+        "name": "The services are running",
+        "fix": "Something has stopped. Run this on the server: sudo easyradius status"
+      },
+      "logins": {
+        "name": "A test login works",
+        "fix": "The login service doesn't answer properly. Wait one minute and try again."
+      },
+      "database": {
+        "name": "The database works",
+        "fix": "Run this on the server: sudo easyradius status"
+      },
+      "web_certificate": {
+        "name": "The web page is protected",
+        "fix": "Open Settings, Web page certificate."
+      },
+      "routers": {
+        "name": "Your router can reach us",
+        "fix": "Not every router has talked to us yet. Open it under Routers and press “Check device”."
+      },
+      "server_down": {
+        "name": "You know what happens if this server is off",
+        "fix": "Open the router and answer “If this server can't be reached”."
+      },
+      "plans": {
+        "name": "There is a plan",
+        "fix": "Add one on the Plans page. Without a plan there is no speed limit."
+      }
+    }
+  },
+  "alerts": {
+    "close": "I have seen it",
+    "router_admin_login": {
+      "title": "Somebody tried to open a router's admin page",
+      "text": "With the user name {{name}}, several times within an hour. We refused it. Talk to this person, or reset the password if it was stolen."
+    }
+  },
+  "can": {
+    "title": "What this system can and can't do",
+    "text": "An honest list, so that you don't wait for something that another box has to do.",
+    "does": {
+      "title": "What it does",
+      "1": {
+        "name": "Decides who may connect,",
+        "text": "how fast, at which hours and with how many devices."
+      },
+      "2": {
+        "name": "Tells your router",
+        "text": "what each person may have. The router then does it."
+      },
+      "3": {
+        "name": "Records",
+        "text": "who signed in, when, and why a sign-in was refused."
+      }
+    },
+    "router": {
+      "title": "What your router must do",
+      "1": {
+        "name": "Give out addresses and names.",
+        "text": "Wi-Fi addresses (DHCP) and website names (DNS) come from your router, not from here."
+      },
+      "2": {
+        "name": "Have separate networks ready.",
+        "text": "If staff and guests should be apart, you create both networks on the router."
+      },
+      "3": {
+        "name": "Block the internet for a network.",
+        "text": "Put cameras in their own network. One rule in the router keeps them off the internet."
+      },
+      "4": {
+        "name": "Let printers and screens be found",
+        "text": "from another network. This is a setting of the router, often called mDNS or Bonjour."
+      },
+      "5": {
+        "name": "Measure speed and data.",
+        "text": "Limits and numbers are only as exact as your router's reports."
+      }
+    },
+    "cannot": {
+      "title": "What it can't do",
+      "1": {
+        "name": "Block websites or filter content.",
+        "text": "Schools often must do this by law. A DNS filter service, a firewall with a web filter, or a filter in your router does it. Set it for the students' network. Personal logins here help: you see who used the network and when, but not which pages."
+      },
+      "2": {
+        "name": "Send monthly invoices, remind people to pay, or manage resellers.",
+        "text": "A billing program does this better. A later update lets such a program create, extend and pause customers here by itself. Until then, it can give you a file for “Import users”."
+      },
+      "3": {
+        "name": "Check devices for viruses or missing updates.",
+        "text": "Use your antivirus or device management."
+      },
+      "4": {
+        "name": "Set up access points or change their channels.",
+        "text": "Use the maker's app."
+      },
+      "5": {
+        "name": "Recognize every phone again.",
+        "text": "Phones change their address on purpose. Ask people to turn off “private address” for your Wi-Fi if they must be recognized."
+      }
+    },
+    "know": {
+      "title": "Good to know",
+      "1": {
+        "name": "A change works from the next sign-in on.",
+        "text": "Who is connected now keeps the old speed until then."
+      },
+      "2": {
+        "name": "Company laptops with Windows 11",
+        "text": "should sign in with a certificate. Google Workspace accounts need another login method. Both come with a later update."
+      },
+      "3": {
+        "name": "If this server is off,",
+        "text": "your router decides what happens to new sign-ins. Each router's page shows “If this server can't be reached”."
+      }
     }
   }
 }

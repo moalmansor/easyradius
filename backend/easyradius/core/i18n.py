@@ -30,3 +30,10 @@ def text(language: str, group: str, key: str, **values: object) -> str:
     if found is None:
         raise KeyError(f"missing text {group}.{key} in {language}")
     return found.format(**values) if values else found
+
+
+def count(language: str, key: str, number: int) -> str:
+    """“1 day”, “3 days”. Arabic has a form for one, for two, for 3 to 10, and for more."""
+    group, name = key.split(".")
+    form = {1: "one", 2: "two"}.get(number, "few" if 3 <= number % 100 <= 10 else "many")
+    return text(language, group, f"{name}.{form}", n=number)

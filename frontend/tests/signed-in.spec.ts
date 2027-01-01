@@ -13,6 +13,20 @@ const PAGES = {
   "web-certificate": "/settings/web-certificate",
   "audit-log": "/settings/audit-log",
   account: "/account",
+  users: "/users",
+  import: "/users/import",
+  "year-change": "/users/year-change",
+  plans: "/plans",
+  "plan-new": "/plans/new",
+  devices: "/devices",
+  "device-new": "/devices/new",
+  guests: "/guests",
+  tools: "/tools",
+  "test-login": "/tools/test",
+  limits: "/help/limits",
+  connections: "/settings/connections",
+  server: "/settings/server",
+  "voucher-cards": "/settings/vouchers",
 };
 
 for (const [name, path] of Object.entries(PAGES))
@@ -68,13 +82,23 @@ test("a new admin: link, password, two-factor, recovery code", async ({
   language,
   good,
 }, info) => {
+  // Two people and many pages. GitHub's slower machines need over 30 seconds for all of it with Firefox.
+  test.setTimeout(120_000);
   const email = `new-${info.project.name}@example.com`;
   await page.goto("/settings/admins");
   await page.getByRole("button", { name: t.admins.add }).click();
   await page.getByLabel(t.field.name, { exact: true }).fill("Omar");
   await page.getByLabel(t.field.email, { exact: true }).fill(email);
   await page.getByRole("button", { name: t.admins.create }).click();
-  const link = await page.getByLabel(t.admins.link, { exact: true }).inputValue();
+  // Five minutes after the sign-in, important changes ask for the password again.
+  const shown = page.getByLabel(t.admins.link, { exact: true });
+  const again = page.getByLabel(t.password.yours, { exact: true });
+  await expect(shown.or(again)).toBeVisible();
+  if (await again.isVisible()) {
+    await again.fill(PASSWORD);
+    await page.keyboard.press("Enter");
+  }
+  const link = await shown.inputValue();
   expect(link.startsWith(`${new URL(page.url()).origin}/welcome#`), link).toBe(true);
   await page.getByRole("button", { name: t.common.done }).click();
   const card = page.getByRole("listitem").filter({ hasText: email });

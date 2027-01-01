@@ -1,6 +1,6 @@
 # 0023 Details that changed while building Phase 1
 
-Status: proposed (accepted when the owner merges Phase 1)
+Status: accepted by the owner on 1 January 2027, by merging Phase 1
 
 No requirement was dropped. These points differ from the architecture written in Phase 0, each because building it showed a better or a necessary way. The architecture is updated.
 

@@ -1,3 +1,4 @@
+import time
 from datetime import timedelta
 
 import pytest
@@ -127,14 +128,15 @@ def turn_on(one: Browser) -> tuple[bytes, list[str]]:
 
     one("POST", "/auth/confirm-password", password=PASSWORD)
     secret = base64.b32decode(one("POST", "/me/two-factor/start")["secret"])
-    step = totp.matching_step(secret, totp.code_at(secret, __import__("time").time_ns() // 30_000_000_000), None)
+    left = 30 - time.time() % 30
+    if left < 8:  # a new code would start in the middle of a test
+        time.sleep(left)
+    step = totp.matching_step(secret, totp.code_at(secret, int(time.time() // 30)), None)
     codes = one("POST", "/me/two-factor", code=totp.code_at(secret, step))["recovery_codes"]
     return secret, codes
 
 
 def test_two_factor(boss):
-    import time
-
     secret, recovery = turn_on(boss)
     assert boss("GET", "/me")["two_factor"] is True
     one = Browser()

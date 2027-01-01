@@ -1,0 +1,16 @@
+schema: 1
+key: ruijie
+name: "Ruijie / Reyee"
+order: 110
+kinds: [router, access_point, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified" }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "unverified" }
+  guest_page: { support: "unverified" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence: []

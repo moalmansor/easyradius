@@ -67,7 +67,14 @@ def clean(server: Path) -> Iterator[None]:
             "TRUNCATE app.admins, app.settings, app.secrets, app.messages, app.message_providers, app.audit_log,"
             " app.config_versions, app.nodes, jobs.procrastinate_jobs CASCADE"
         )
+        db.execute(
+            "TRUNCATE app.users, app.plans, app.devices, app.unknown_devices, app.voucher_batches, app.alerts,"
+            " app.bulk_operations, app.setup_progress, radius.login_events, radius.radacct CASCADE"
+        )
+        db.execute("DELETE FROM app.files")
         db.execute("DELETE FROM app.tenants WHERE slug <> 'main'")
+        db.execute("DELETE FROM app.sites WHERE id <> (SELECT min(id::text)::uuid FROM app.sites)")
+        db.execute("UPDATE app.sites SET name = 'Main site'")
         db.execute("UPDATE app.tenants SET name = 'My organization', time_zone = 'UTC', digits = 'western'")
     for limiter in vars(ratelimit).values():
         if isinstance(limiter, ratelimit.Limiter):
@@ -86,8 +93,8 @@ class Browser:
         self.http = TestClient(app, base_url="https://203.0.113.7", client=(ip, 5000), raise_server_exceptions=True)
         self.http.headers["x-language"] = language
 
-    def __call__(self, method: str, path: str, expect: int = 200, **json: object) -> dict:
-        body = json or None
+    def __call__(self, method: str, path: str, expect: int = 200, /, **json: object) -> dict:
+        body = json if json or method != "GET" else None
         answer = self.http.request(method, f"/api/v1{path}", json=body)
         assert answer.status_code == expect, answer.text
         found = answer.json()
@@ -102,6 +109,21 @@ class Browser:
 @pytest.fixture
 def browser() -> Browser:
     return Browser()
+
+
+@pytest.fixture
+def helper(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict]]:
+    """Plays the root helper. Shows what it was asked."""
+    from easyradius.core import helper as real
+
+    asked: list[tuple[str, dict]] = []
+
+    def ask(action: str, timeout: float = 0, **data: object) -> dict:
+        asked.append((action, data))
+        return {"result": "ok", "password_wrong": {}}
+
+    monkeypatch.setattr(real, "ask", ask)
+    return asked
 
 
 @pytest.fixture

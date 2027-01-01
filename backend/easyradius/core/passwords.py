@@ -19,11 +19,19 @@ def _common() -> frozenset[str]:
     return frozenset(line for line in text.splitlines() if line and not line.startswith("#"))
 
 
+def _without_ending(plain: str) -> str:
+    """Without the digits and signs at the end: "sunshine2027!" is as easy to guess as "sunshine"."""
+    end = len(plain)
+    while end and re.match(r"[\d\W_]", plain[end - 1]):
+        end -= 1
+    return plain[:end]
+
+
 def check_policy(password: str, *personal: str) -> None:
     plain = password.casefold()
     if len(password) < MIN_LENGTH:
         raise AppError("password_too_short", field="password", minimum=MIN_LENGTH)
-    core = re.sub(r"[\d\W_]+$", "", plain)
+    core = _without_ending(plain)
     if plain in _common() or core in _common() or len(set(plain)) < 5:
         raise AppError("password_too_common", field="password")
     parts = [p for value in personal for p in re.split(r"[\s@.]+", value.casefold()) if len(p) >= 4]

@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from conftest import PASSWORD, Browser, make_admin, rows
 
@@ -17,19 +19,43 @@ SIGNED_IN = {
     "/me", "/me/password", "/me/two-factor", "/me/two-factor/start", "/me/sessions", "/me/sessions/{session_id}",
     "/auth/logout", "/auth/confirm-password",
 }  # fmt: skip
+BOSS = ("super_admin",)
+ADMINS = ("admin", "super_admin")
+HELPERS = ("helpdesk", "admin", "super_admin")
+ALL = ("read_only", "helpdesk", "admin", "super_admin")
 NEEDS = {
-    "/health": {"read_only", "helpdesk", "admin", "super_admin"},
-    "/audit-log": {"admin", "super_admin"},
-    "/admins": {"super_admin"},
-    "/admins/{admin_id}": {"super_admin"},
-    "/admins/{admin_id}/link": {"super_admin"},
-    "/admins/{admin_id}/two-factor": {"super_admin"},
-    "/settings/organization": {"super_admin"},
-    "/settings/security": {"super_admin"},
-    "/settings/providers/email": {"super_admin"},
-    "/settings/providers/email/test": {"super_admin"},
-    "/certificates/web": {"super_admin"},
+    BOSS: """
+        GET /admins, POST /admins, PATCH /admins/{admin_id}, DELETE /admins/{admin_id}, POST /admins/{admin_id}/link,
+        DELETE /admins/{admin_id}/two-factor, GET /settings/organization, PATCH /settings/organization,
+        PUT /settings/organization/logo, DELETE /settings/organization/logo, GET /settings/server,
+        PUT /settings/server, GET /settings/security, PATCH /settings/security, GET /settings/providers/email,
+        PUT /settings/providers/email, POST /settings/providers/email/test, GET /certificates/web,
+        POST /certificates/web, GET /setup/steps, PUT /setup/steps/{step}, POST /setup/finish, POST /setup/restart,
+        PUT /checklist/{item}, PUT /settings/connections""",
+    ADMINS: """
+        GET /audit-log, POST /plans, PATCH /plans/{plan_id}, POST /plans/{plan_id}/default,
+        POST /plans/{plan_id}/duplicate, POST /plans/{plan_id}/remove, POST /devices, PATCH /devices/{device_id},
+        DELETE /devices/{device_id}, POST /devices/{device_id}/restore, POST /devices/{device_id}/new-password,
+        POST /devices/{device_id}/allow-older, GET /devices/{device_id}/guide,
+        PUT /devices/{device_id}/router-steps/server-down, POST /unknown-devices/{address}/dismiss, POST /sites,
+        PATCH /sites/{site_id}, DELETE /sites/{site_id}, POST /users, PATCH /users/{user_id},
+        PUT /users/{user_id}/overrides, POST /users/bulk, GET /users/import/template, POST /users/import,
+        POST /users/import/{operation_id}/apply, POST /users/year-change, POST /users/year-change/{operation_id}/apply,
+        PUT /settings/vouchers""",
+    HELPERS: """
+        POST /users/{user_id}/reset-password, POST /users/{user_id}/extend, POST /undo/{operation},
+        POST /voucher-batches, GET /voucher-batches/{batch_id}/print, POST /vouchers/cancel, POST /tools/test-login,
+        GET /devices/{device_id}/check, POST /alerts/{alert_id}/resolve""",
+    ALL: """
+        GET /health, GET /dashboard, GET /alerts, GET /search, GET /checklist, GET /users, GET /users/{user_id},
+        GET /users/{user_id}/logins, GET /plans, GET /plans/templates, GET /plans/{plan_id},
+        GET /plans/{plan_id}/device-support, GET /brands, GET /brands/{key}/logo, GET /sites, GET /devices,
+        GET /devices/{device_id}, GET /devices/{device_id}/router-steps/server-down, GET /unknown-devices,
+        GET /voucher-batches, GET /vouchers, GET /settings/vouchers, GET /settings/connections,
+        GET /settings/organization/logo""",
 }
+ROLES = {call.strip(): roles for roles, calls in NEEDS.items() for call in calls.split(",")}
+ID = "00000000-0000-0000-0000-000000000000"
 
 
 def every_call():
@@ -38,15 +64,19 @@ def every_call():
             yield path.removeprefix("/api/v1"), method.upper()
 
 
+def real(path, **values):
+    values = {"session_id": "1", "key": "mikrotik", "address": "192.0.2.1", "step": "plan", "item": "test"} | values
+    return re.sub(r"{(\w+)}", lambda m: values.get(m[1], ID), path)
+
+
 def test_every_address_is_listed():
-    assert {path for path, _ in every_call()} == PUBLIC | SIGNED_IN | set(NEEDS)
+    assert {f"{m} {p}" for p, m in every_call() if p not in PUBLIC | SIGNED_IN} == set(ROLES)
 
 
 def test_nothing_opens_without_sign_in(browser):
     for path, method in every_call():
         if path not in PUBLIC:
-            real = path.replace("{admin_id}", "0" * 8 + "-0000-0000-0000-" + "0" * 12).replace("{session_id}", "1")
-            answer = browser.http.request(method, f"/api/v1{real}", json={})
+            answer = browser.http.request(method, f"/api/v1{real(path)}", json={})
             assert answer.status_code == 401, (method, path, answer.text)
 
 
@@ -54,13 +84,18 @@ def test_nothing_opens_without_sign_in(browser):
 def test_roles(boss, role):
     one = make_admin(boss, "other@example.com", role)
     confirm(one)
-    for path, method in every_call():
-        if path in NEEDS and role not in NEEDS[path]:
-            real = path.replace("{admin_id}", one("GET", "/me")["id"])
-            answer = one.http.request(method, f"/api/v1{real}", json={})
+    me = one("GET", "/me")["id"]
+    for call, roles in ROLES.items():
+        method, path = call.split(" ")
+        if role not in roles:
+            answer = one.http.request(method, f"/api/v1{real(path, admin_id=me)}", json={})
             assert answer.status_code == 403, (method, path, answer.text)
             assert answer.json()["code"] == "not_allowed"
-    assert one("GET", "/health")
+        elif method == "GET":
+            answer = one.http.request(
+                method, f"/api/v1{real(path)}", params={"q": "a", "since": "2027-01-01T00:00:00Z"}
+            )
+            assert answer.status_code in {200, 404, 503}, (method, path, answer.text)
 
 
 def test_important_changes_need_the_password_again(boss):
@@ -70,6 +105,48 @@ def test_important_changes_need_the_password_again(boss):
     assert boss("POST", "/auth/confirm-password", 403, password="no")["code"] == "wrong_password"
     confirm(boss)
     boss("POST", "/admins", 201, **data)
+
+
+def test_router_passwords_stay_visible_for_15_minutes(boss, helper):
+    """The admin types their own password once. Every view is recorded, and no refused one is."""
+    made = boss("POST", "/devices", 201, name="Gate", address="192.168.9.1", brand="mikrotik")
+    guide = f"/devices/{made['id']}/guide"
+
+    def typed(ago: str) -> None:
+        rows(f"UPDATE app.admin_sessions SET reauthenticated_at = {ago} RETURNING 1")
+
+    def views() -> int:
+        return rows("SELECT count(*) FROM app.audit_log WHERE action = 'device.password_shown'")[0][0]
+
+    typed("now() - interval '14 minutes'")
+    first = boss("GET", guide)
+    assert first["password"] and views() == 1
+    assert 30 < first["visible_seconds"] <= 60
+    # Looking does not make the time longer, and important changes still need the newer password.
+    assert boss("GET", guide)["visible_seconds"] <= first["visible_seconds"] and views() == 2
+    assert boss("POST", f"/devices/{made['id']}/new-password", 403)["code"] == "password_again"
+
+    for ago in ("now() - interval '16 minutes'", "NULL"):
+        typed(ago)
+        answer = boss("GET", guide, 403)
+        assert answer["code"] == "password_again" and first["password"] not in str(answer)
+    assert views() == 2
+    # Nothing else shows it either.
+    for path in ("/devices", f"/devices/{made['id']}", f"/devices/{made['id']}/router-steps/server-down"):
+        assert first["password"] not in str(boss("GET", path)), path
+
+    assert boss("POST", "/auth/confirm-password", 403, password="no")["code"] == "wrong_password"
+    boss("GET", guide, 403)
+    confirm(boss)
+    assert boss("GET", guide)["password"] == first["password"] and views() == 3
+
+    # It counts for one session only: the same person in another browser is asked, too.
+    other = Browser()
+    other.sign_in(boss("GET", "/me")["email"])
+    typed("NULL")
+    confirm(boss)
+    other("GET", guide, 403)
+    boss("GET", guide)
 
 
 def test_invitation(boss):

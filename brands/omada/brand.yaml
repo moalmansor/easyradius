@@ -1,0 +1,19 @@
+schema: 1
+key: omada
+name: "TP-Link Omada"
+order: 30
+kinds: [router, access_point, controller, switch]
+one_password_for_all: true   # its settings have a single field for many access points
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified", note: { en: "Safe way: set the speed in the controller, for the Wi-Fi name or the portal", ar: "الطريقة المضمونة: اضبط السرعة في وحدة التحكم، لاسم الشبكة أو لصفحة الدخول" } }
+  change_speed_now: { support: "no" }
+  disconnect: { support: "partial", note: { en: "Needs “RADIUS CoA” in the controller; not with the cloud controller according to an older guide", ar: "يحتاج «RADIUS CoA» في وحدة التحكم؛ ولا يعمل مع وحدة التحكم السحابية وفق دليل قديم" } }
+  separate_network: { support: "partial", note: { en: "Not together with the guest login page", ar: "لا يعمل مع صفحة دخول الضيوف" } }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence:
+  - { about: disconnect, source: "https://support.omadanetworks.com/en/document/13177/" }
+  - { about: guest_page, source: "https://www.tp-link.com/support/faq/2912" }

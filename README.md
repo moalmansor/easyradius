@@ -4,7 +4,7 @@
 
 Secure Wi-Fi logins for schools, offices, cafés and hotels, without networking knowledge. One command installs [FreeRADIUS](https://www.freeradius.org/) and a simple web page to manage it, in English and Arabic.
 
-> **Early version.** Finished so far: the installer, the admin accounts and the settings. Users, Wi-Fi devices and plans come next: see [the progress](docs/progress.md).
+> **Early version.** Finished so far: the installer, the setup, users, plans, routers and guest vouchers. Live sessions, data allowances and secure Wi-Fi with certificates come next: see [the progress](docs/progress.md).
 
 ## Install
 
@@ -45,6 +45,7 @@ curl -fsSL https://github.com/moalmansor/easyradius/releases/latest/download/ins
 
 - [Requirements](docs/specification.md), [their status](docs/requirements-checklist.md) and [the progress](docs/progress.md)
 - [Architecture and data model](docs/architecture.md), [decisions](docs/decisions), [design](docs/design), [working rules](CLAUDE.md)
+- [How to add a brand of router](brands/README.md)
 - [How to run and test it on your computer](docs/development.md)
 
 License: [GPL-2.0-or-later](LICENSE).

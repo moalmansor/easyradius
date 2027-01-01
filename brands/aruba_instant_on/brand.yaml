@@ -1,0 +1,16 @@
+schema: 1
+key: aruba_instant_on
+name: "Aruba Instant On"
+order: 60
+kinds: [access_point, switch]
+one_password_for_all: true   # its settings have a single field for many access points
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "no", note: { en: "Instant On doesn't take a speed from outside. Set it in the Instant On app, for the whole Wi-Fi name", ar: "لا يقبل Instant On سرعة من الخارج. اضبطها في تطبيق Instant On لاسم الشبكة كله" } }
+  change_speed_now: { support: "no" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "unverified" }
+  guest_page: { support: "no", note: { en: "According to a guest Wi-Fi company, its guest page can't ask a server like this one", ar: "بحسب شركة لشبكات الضيوف، لا تستطيع صفحة الضيوف فيه سؤال خادم كهذا" } }
+reply:
+  speed_limit: []
+evidence:
+  - { about: guest_page, source: "https://support.purple.ai/hc/en-gb/articles/7580771060381" }

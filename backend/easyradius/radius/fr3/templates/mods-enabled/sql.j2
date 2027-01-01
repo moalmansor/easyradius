@@ -7,6 +7,13 @@ sql {
 	password = {{ database.password | q }}
 	radius_db = {{ database.name | q }}
 
+	# The key for stored login secrets. The database itself never keeps it.
+	open_query = "SELECT set_config('er.login_key', '{{ login_key }}', false)"
+	sql_user_name = "%{User-Name}"
+
+	# Step 1: may this name sign in, and what is the password compared with?
+	authorize_check_query = "SELECT id, username, attribute, value, op FROM radius.precheck('%{Client-Shortname}', '%{NAS-Identifier}', '%{User-Name}', '%{Calling-Station-Id}', '%{Service-Type}', '%{control:Tmp-String-1}') ORDER BY id"
+
 	# Devices are never read from the database: such devices would miss the protection against forged answers.
 	read_clients = no
 	read_groups = no
@@ -24,4 +31,16 @@ sql {
 		idle_timeout = 60
 		connect_timeout = 3.0
 	}
+}
+
+# Step 2, after the password was right: the other rules, and the answer for this brand of router.
+sql sql_answer {
+	dialect = "postgresql"
+	driver = "rlm_sql_postgresql"
+	sql_user_name = "%{User-Name}"
+	authorize_reply_query = "SELECT id, username, attribute, value, op FROM radius.authorize('%{Client-Shortname}', '%{NAS-Identifier}', '%{User-Name}', '%{Calling-Station-Id}', '%{control:Tmp-String-1}') ORDER BY id"
+	read_clients = no
+	read_groups = no
+	read_profiles = no
+	pool = sql
 }

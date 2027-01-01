@@ -75,6 +75,7 @@ def compose(event: str, language: str, sender: SmtpSettings, to: str, **values: 
 
 def send(settings: SmtpSettings, password: str, message: EmailMessage) -> None:
     context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         if settings.security == "tls":
             server: smtplib.SMTP = smtplib.SMTP_SSL(settings.host, settings.port, timeout=15, context=context)

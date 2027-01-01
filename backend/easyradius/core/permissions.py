@@ -5,11 +5,12 @@ from sqlalchemy import Connection, text
 ROLES = ("read_only", "helpdesk", "admin", "super_admin")
 RANK = {role: rank for rank, role in enumerate(ROLES)}
 
-_READ = {"dashboard.view"}
-_ADMIN = _READ | {"audit.view"}
+_READ = {"dashboard.view", "users.view", "plans.view", "devices.view"}
+_HELP = _READ | {"users.support", "vouchers.create", "tools.use"}
+_ADMIN = _HELP | {"users.manage", "plans.manage", "devices.manage", "sites.manage", "audit.view"}
 PERMISSIONS: dict[str, set[str]] = {
     "read_only": _READ,
-    "helpdesk": _READ,
+    "helpdesk": _HELP,
     "admin": _ADMIN,
     "super_admin": _ADMIN | {"settings.manage", "certificates.manage", "admins.manage", "system.manage"},
 }

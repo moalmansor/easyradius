@@ -1,0 +1,17 @@
+schema: 1
+key: ruckus
+name: "Ruckus"
+order: 80
+kinds: [access_point, controller, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified", note: { en: "Not every model takes it, says the vendor", ar: "ليست كل الطرازات تقبله بحسب الشركة" } }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "yes" }
+  guest_page: { support: "unverified" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence:
+  - { about: speed_limit, source: "https://community.ruckuswireless.com/t5/Access-Points-Indoor-and-Outdoor/Rate-Limiting-via-Radius/td-p/20639" }

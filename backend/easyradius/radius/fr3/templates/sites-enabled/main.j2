@@ -1,30 +1,78 @@
 server main {
+{% for kind, port in (("auth", 1812), ("acct", 1813)) %}
 	listen {
-		type = auth
+		type = {{ kind }}
 		ipaddr = *
-		port = 1812
+		port = {{ port }}
 	}
 {% if ipv6 %}
 	listen {
-		type = auth
+		type = {{ kind }}
 		ipv6addr = ::
-		port = 1812
+		port = {{ port }}
 	}
 {% endif %}
+{% endfor %}
 
 	authorize {
-		if (&Client-Shortname != "easyradius-self" || !&User-Password) {
+		# A request without the protection against forged answers (BlastRADIUS, CVE-2024-3596) gets no answer,
+		# unless an admin allowed it for this one device. Checked here and not in the client files, because
+		# FreeRADIUS mentions such a request only in debug mode, and the admin must be told which device it was.
+		if (!&Message-Authenticator && "%{client:older}" != "yes") {
+			update control {
+				&Tmp-String-0 := "%{sql:SELECT radius.older_method('%{Client-Shortname}')}"
+			}
+			do_not_respond
+		}
+
+		# How does this device prove the password?
+		if (&EAP-Message) {
+			update control { &Tmp-String-1 := "eap" }
+		}
+		elsif (&User-Password) {
+			update control { &Tmp-String-1 := "pap" }
+		}
+		elsif (&CHAP-Password) {
+			update control { &Tmp-String-1 := "chap" }
+			chap
+		}
+		elsif (&MS-CHAP-Challenge && &MS-CHAP2-Response) {
+			update control { &Tmp-String-1 := "mschap" }
+			mschap
+		}
+		else {
+			update control { &Tmp-String-1 := "none" }
+		}
+
+		sql {
+			fail = 1
+		}
+		if (!&control:Tmp-String-0) {
+			# The database is away: no answer, so the router asks again or uses its second server.
+			do_not_respond
+		}
+		if (&control:Tmp-String-0 == "unknown_device") {
+			# Removed or switched off a moment ago.
+			do_not_respond
+		}
+		if (&control:Tmp-String-0 != "ok" && &control:Tmp-String-0 != "self") {
 			reject
 		}
-		update control {
-			&PBKDF2-Password := "%{sql:SELECT radius.system_login('%{User-Name}')}"
-		}
-		if (&control:PBKDF2-Password == "") {
-			reject
-		}
-		# rlm_pap checks this kind of hash, but does not choose itself for it (seen with 3.2.11).
-		update control {
-			&Auth-Type := PAP
+
+		if (&control:Tmp-String-1 == "pap") {
+			# People type voucher codes as they like: KX7M-4RTD, kx7m4rtd ...
+			if (&control:Tmp-String-2 == "voucher") {
+				# Some login pages ask only for the code.
+				if (&User-Password == "") {
+					update request { &User-Password := "%{User-Name}" }
+				}
+				update request { &User-Password := "%{tolower:%{User-Password}}" }
+				if (&User-Password =~ /^([a-z0-9]+)[- ]([a-z0-9]+)$/) {
+					update request { &User-Password := "%{1}%{2}" }
+				}
+			}
+			# rlm_pap checks all our kinds of hashes, but does not choose itself for PBKDF2 (seen with 3.2.11).
+			update control { &Auth-Type := PAP }
 		}
 	}
 
@@ -32,5 +80,60 @@ server main {
 		Auth-Type PAP {
 			pap
 		}
+		Auth-Type CHAP {
+			chap
+		}
+		Auth-Type MS-CHAP {
+			mschap
+		}
 	}
+
+	post-auth {
+		if (&control:Tmp-String-0 == "ok") {
+			sql_answer.authorize {
+				fail = 1
+			}
+			if (!&reply:Tmp-String-0) {
+				do_not_respond
+			}
+			if (&reply:Tmp-String-0 != "ok") {
+				update control { &Tmp-String-0 := &reply:Tmp-String-0 }
+				reject
+			}
+			update reply { &Tmp-String-0 !* ANY }
+		}
+		Post-Auth-Type REJECT {
+			if (&control:Tmp-String-0 == "ok") {
+				update control { &Tmp-String-0 := "wrong_password" }
+			}
+			update control {
+				&Tmp-String-3 := "%{sql:SELECT radius.refused('%{Client-Shortname}', '%{NAS-Identifier}', '%{User-Name}', '%{Calling-Station-Id}', '%{control:Tmp-String-1}', '%{control:Tmp-String-0}', '%{Module-Failure-Message}')}"
+			}
+			update reply { &Tmp-String-0 !* ANY }
+			# Only this server itself learns why, for "Test a login".
+			if (&Client-Shortname == "easyradius-self") {
+				update reply { &Reply-Message := "%{control:Tmp-String-0}" }
+			}
+		}
+	}
+
+	preacct {
+		# One name per connection, whatever number the router gives it.
+		update request {
+			&Acct-Unique-Session-Id := "%{md5:%{Client-Shortname}|%{User-Name}|%{Acct-Session-Id}|%{NAS-Port}}"
+		}
+	}
+
+{% raw %}
+	accounting {
+		update control {
+			&Tmp-String-0 := "%{sql:SELECT radius.account('%{Client-Shortname}', '%{%{Packet-Src-IP-Address}:-%{Packet-Src-IPv6-Address}}', '%{Acct-Status-Type}', '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', '%{User-Name}', '%{Calling-Station-Id}', '%{Class}', '%{NAS-Port-Type}', '%{Called-Station-Id}', '%{%{Framed-IP-Address}:-%{Framed-IPv6-Address}}', %{%{integer:Acct-Session-Time}:-0}, (%{%{integer:Acct-Input-Gigawords}:-0}::bigint << 32) + %{%{integer:Acct-Input-Octets}:-0}, (%{%{integer:Acct-Output-Gigawords}:-0}::bigint << 32) + %{%{integer:Acct-Output-Octets}:-0}, '%{Acct-Terminate-Cause}')}"
+		}
+		if (&control:Tmp-String-0 != "ok" && &control:Tmp-String-0 != "ignored") {
+			# Not saved: no answer, so the router sends the report again.
+			do_not_respond
+		}
+		ok
+	}
+{% endraw %}
 }

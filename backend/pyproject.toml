@@ -8,19 +8,37 @@ dependencies = [
   "alembic>=1.20.1",
   "argon2-cffi>=25.1.0",
   "cryptography>=51.0.1",
+  "defusedxml>=0.7.1",
   "fastapi>=0.170.9",
+  "fpdf2>=2.9.1",
   "jinja2>=3.1.6",
+  "openpyxl>=3.1.5",
+  "pillow>=13.0.0",
   "procrastinate>=3.12.0,<3.13",
   "psycopg[binary,pool]>=3.3.11",
   "pydantic[email]>=2.14.4",
+  "pyyaml>=6.0.5",
+  "segno>=1.6.6",
   "sqlalchemy>=2.1.10",
   "starlette>=1.11.2",
   "tzdata>=2026.1",
+  "uharfbuzz>=0.57.0",
   "uvicorn>=0.58.0",
 ]
 
 [dependency-groups]
-dev = ["httpx2", "mypy>=2.5.0", "pip-audit>=2.10.1", "pytest>=9.2.0", "pyyaml>=6.0.5", "ruff>=0.17.8", "schemathesis>=4.36.5", "types-PyYAML"]
+dev = [
+    "httpx2",
+    "mypy>=2.5.0",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "pyyaml>=6.0.5",
+    "ruff>=0.17.8",
+    "schemathesis>=4.36.5",
+    "types-defusedxml>=0.7.0.20261226",
+    "types-openpyxl>=3.1.5.20270101",
+    "types-pyyaml",
+]
 
 [build-system]
 requires = ["hatchling"]

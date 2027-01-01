@@ -1,0 +1,18 @@
+schema: 1
+key: unifi
+name: "Ubiquiti UniFi"
+order: 20
+kinds: [router, access_point, controller, switch]
+one_password_for_all: true   # its settings have a single field for many access points
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified", note: { en: "UniFi may ignore it. Safe way: set the speed in UniFi under Settings → Profiles → Client groups", ar: "قد يتجاهله UniFi. الطريقة المضمونة: اضبط السرعة في UniFi من Settings ← Profiles ← Client groups" } }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "partial", note: { en: "Wi-Fi only", ar: "لشبكات Wi-Fi فقط" } }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence:
+  - { about: separate_network, source: "https://help.ui.com/hc/en-us/articles/360015268353" }

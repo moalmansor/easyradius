@@ -1,6 +1,6 @@
 # 0024 How releases are signed
 
-Status: proposed (accepted when the owner merges Phase 1)
+Status: accepted by the owner on 1 January 2027, by merging Phase 1
 
 **Context.** People run our installer with full rights on their server, straight from the internet. A changed download would give an attacker the whole server.
 

@@ -1,0 +1,16 @@
+schema: 1
+key: fortinet
+name: "Fortinet"
+order: 90
+kinds: [router, access_point, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "partial", note: { en: "The speed is set in the FortiGate: make a user group and a traffic rule for each plan", ar: "تُضبط السرعة في FortiGate: أنشئ مجموعة مستخدمين وقاعدة سرعة لكل باقة" } }
+  change_speed_now: { support: "no" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "yes" }
+  guest_page: { support: "unverified" }
+reply:
+  speed_limit:
+    - { attribute: Fortinet-Group-Name, value: "{plan_name}" }
+evidence:
+  - { about: speed_limit, source: "https://docs.fortinet.com/document/fortigate/7.0.8/administration-guide/209245" }

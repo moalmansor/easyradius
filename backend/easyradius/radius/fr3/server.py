@@ -15,15 +15,24 @@ from agent.actions import MANAGED
 from ...core import helper
 from ...core.config import config
 from ...core.errors import AppError
-from ..interface import Applied, ApplyResult, LoginResult, ServerOptions, ServerStatus, SystemLogin
+from ..interface import Applied, ApplyResult, LoginResult, ServerOptions, ServerStatus, SystemLogin, TryResult
+from . import client
+
+_REPLY_MESSAGE, _SESSION_TIMEOUT = 18, 27
 
 FILES = (
     "radiusd.conf",
     "dictionary",
     "clients.conf",
     "mods-enabled/always",
+    "mods-enabled/chap",
+    "mods-enabled/dynamic_clients",
+    "mods-enabled/expr",
+    "mods-enabled/mschap",
     "mods-enabled/pap",
     "mods-enabled/sql",
+    "policy.d/silence",
+    "sites-enabled/devices",
     "sites-enabled/main",
 )
 ITERATIONS = 100_000
@@ -66,6 +75,8 @@ class FreeRadius3:
             "system": options.system,
             "self_network": options.self_network,
             "ipv6": options.ipv6,
+            "devices_dir": str(config().state_dir / "radius/clients.d"),
+            "login_key": options.login_key,
         }
         templates = _templates()
         return {n: f"{MANAGED}\n{templates.get_template(f'{n}.j2').render(values)}" for n in FILES}
@@ -99,6 +110,20 @@ class FreeRadius3:
             return LoginResult.NO_ANSWER
         known = {probe.ACCESS_ACCEPT: LoginResult.ACCEPTED, probe.ACCESS_REJECT: LoginResult.REFUSED}
         return known.get(answer or 0, LoginResult.NO_ANSWER)
+
+    def try_login(self, secret: str, subject: str, username: str, password: str, method: str) -> TryResult | None:
+        """Signs in as a router would. `subject` says for which organization and router. None: no answer."""
+        name = ((probe.NAS_IDENTIFIER, subject.encode()),)
+        target = probe.Target(config().radius_host, secret)
+        try:
+            answer = client.sign_in(target, username, password, method, name)
+        except OSError:
+            return None
+        if answer is None:
+            return None
+        seconds = next((int.from_bytes(v) for k, v in answer.attributes if k == _SESSION_TIMEOUT), None)
+        accepted = answer.code == probe.ACCESS_ACCEPT
+        return TryResult(accepted, answer.text(_REPLY_MESSAGE) or ("ok" if accepted else "unknown_error"), seconds)
 
     def status(self, system: SystemLogin) -> ServerStatus:
         try:

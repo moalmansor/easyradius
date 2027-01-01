@@ -1,5 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, House, LogOut, Settings, UserRound } from "lucide-react";
+import {
+  BookOpen,
+  CircleHelp,
+  Ellipsis,
+  House,
+  LifeBuoy,
+  LogOut,
+  type LucideIcon,
+  Router,
+  Settings,
+  Ticket,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +21,7 @@ import { chosenBeforeSignIn, useMay, useMe } from "../app/me";
 import { api, type Me } from "../lib/api";
 import { LANGUAGES, type Language, setLanguage } from "../lib/i18n";
 import { Modal } from "./overlays";
+import { Search } from "./search";
 
 export function LanguageSwitch({ signedIn }: { signedIn?: boolean }) {
   const { i18n, t } = useTranslation();
@@ -83,12 +97,24 @@ export function useTitle(title: string) {
   }, [title]);
 }
 
-const HELP_PAGES = ["organization", "admins", "security", "email", "web-certificate", "audit-log"];
+/** The end of the address, and the help text that belongs to it. */
+const HELP_PAGES: [RegExp, string][] = [
+  [/\/settings\/([a-z-]+)$/, "$1"],
+  [/\/users\/(import|year-change)$/, "$1"],
+  [/\/devices\/new$/, "device_new"],
+  [/\/server-down$/, "server_down"],
+  [/\/tools\/test$/, "test"],
+  [/\/help\/limits$|^\/tools$/, "tools"],
+  [/^\/(users|plans|devices)\/.+$/, "$1_one"],
+  [/^\/(users|plans|devices|guests|setup|account|settings)(\/.*)?$/, "$1"],
+];
 
 function helpKey(path: string): string {
-  const last = path.split("/").filter(Boolean).at(-1) ?? "home";
-  if (HELP_PAGES.includes(last)) return last.replace("-", "_");
-  return last === "account" || last === "settings" ? last : "home";
+  for (const [pattern, key] of HELP_PAGES) {
+    const found = pattern.exec(path);
+    if (found) return key.replace("$1", found[1] ?? "").replaceAll("-", "_");
+  }
+  return "home";
 }
 
 function PageHelp() {
@@ -158,32 +184,125 @@ function AccountMenu() {
   );
 }
 
-function Menu({ className, item }: { className: string; item: string }) {
+interface Place {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+  /** Has its own button at the bottom of a phone. */
+  phone?: boolean;
+}
+
+function usePlaces(): Place[] {
   const { t } = useTranslation();
   const settings = useMay("audit.view");
-  const places = [
-    { to: "/", icon: House, label: t("menu.home"), show: true },
-    { to: "/settings", icon: Settings, label: t("menu.settings"), show: settings },
-    { to: "/account", icon: UserRound, label: t("menu.account"), show: true },
+  return [
+    { to: "/", icon: House, label: t("menu.home"), phone: true },
+    { to: "/users", icon: Users, label: t("menu.users"), phone: true },
+    { to: "/plans", icon: BookOpen, label: t("menu.plans") },
+    { to: "/devices", icon: Router, label: t("menu.devices"), phone: true },
+    { to: "/guests/vouchers", icon: Ticket, label: t("menu.guests") },
+    { to: "/tools", icon: LifeBuoy, label: t("menu.tools") },
+    ...(settings ? [{ to: "/settings", icon: Settings, label: t("menu.settings") }] : []),
   ];
+}
+
+const look = (item: string, active: boolean) =>
+  `${item} ${active ? "bg-primary/12 font-semibold text-primary" : "text-text hover:bg-background"}`;
+
+function PlaceLink({ place, item, onClick }: { place: Place; item: string; onClick?: () => void }) {
+  const Icon = place.icon;
   return (
-    <nav aria-label={t("menu.title")} className={className}>
-      {places
-        .filter((place) => place.show)
-        .map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            className={({ isActive }) =>
-              `${item} ${isActive ? "bg-primary/12 font-semibold text-primary" : "text-text hover:bg-background"}`
-            }
-          >
-            <Icon aria-hidden className="size-5 shrink-0" />
-            {label}
-          </NavLink>
-        ))}
+    <NavLink
+      to={place.to}
+      end={place.to === "/"}
+      onClick={onClick}
+      className={({ isActive }) => look(item, isActive)}
+    >
+      <Icon aria-hidden className="size-5 shrink-0" />
+      {place.label}
+    </NavLink>
+  );
+}
+
+const ROW = "flex min-h-11 items-center gap-3 rounded-control px-4";
+const TAB = "flex min-h-14 flex-1 flex-col items-center justify-center text-sm";
+
+function SideMenu() {
+  const { t } = useTranslation();
+  return (
+    <nav
+      aria-label={t("menu.title")}
+      className="fixed inset-y-0 start-0 top-16 w-62 space-y-1 border-e bg-surface p-3 max-lg:hidden"
+    >
+      {usePlaces().map((place) => (
+        <PlaceLink key={place.to} place={place} item={ROW} />
+      ))}
     </nav>
+  );
+}
+
+/** On phones: the three most used places, and the others behind “More”. */
+function BottomMenu() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const places = usePlaces();
+  const others = places.filter((place) => !place.phone);
+  return (
+    <nav
+      aria-label={t("menu.title")}
+      className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-surface lg:hidden"
+    >
+      {places
+        .filter((place) => place.phone)
+        .map((place) => (
+          <PlaceLink key={place.to} place={place} item={TAB} />
+        ))}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={look(
+          TAB,
+          others.some((place) => pathname.startsWith(place.to)),
+        )}
+      >
+        <Ellipsis aria-hidden className="size-5" />
+        {t("menu.more")}
+      </button>
+      <Modal open={open} title={t("menu.more")} onClose={() => setOpen(false)}>
+        <div className="space-y-1">
+          {others.map((place) => (
+            <PlaceLink key={place.to} place={place} item={ROW} onClick={() => setOpen(false)} />
+          ))}
+        </div>
+      </Modal>
+    </nav>
+  );
+}
+
+/** During the setup there is no menu, only the way out. */
+export function WizardShell({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-surface px-4">
+        <Logo />
+        <div className="flex-1" />
+        <LanguageSwitch signedIn />
+        <PageHelp />
+      </header>
+      <main className="px-4 pt-6 pb-10">
+        {children}
+        <p className="mx-auto mt-6 max-w-200">
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
+          >
+            {t("wizard.close")}
+          </Link>
+        </p>
+      </main>
+    </div>
   );
 }
 
@@ -212,20 +331,15 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-surface px-4">
         <Logo />
         <div className="flex-1" />
+        {!me.must_set_two_factor && <Search />}
         <LanguageSwitch signedIn />
         <PageHelp />
         <AccountMenu />
       </header>
       {!me.must_set_two_factor && (
         <>
-          <Menu
-            className="fixed inset-y-0 start-0 top-16 w-62 space-y-1 border-e bg-surface p-3 max-lg:hidden"
-            item="flex min-h-11 items-center gap-3 rounded-control px-4"
-          />
-          <Menu
-            className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-surface lg:hidden"
-            item="flex min-h-14 flex-1 flex-col items-center justify-center text-sm"
-          />
+          <SideMenu />
+          <BottomMenu />
         </>
       )}
       <main id="main" className={`px-4 pt-6 pb-24 lg:pb-10 ${me.must_set_two_factor ? "" : "lg:ms-62"}`}>

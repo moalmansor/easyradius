@@ -19,7 +19,8 @@ from ..core.errors import AppError
 from ..core.models import Address, Admin, AdminSession, RolePermission, Tenant
 
 COOKIE = "__Host-er_session"
-PASSWORD_AGAIN = timedelta(minutes=5)
+PASSWORD_AGAIN = timedelta(minutes=5)  # for important changes
+ROUTER_PASSWORDS = timedelta(minutes=15)  # so long router passwords stay visible after the admin typed theirs
 SAFE = {"GET", "HEAD", "OPTIONS"}
 
 
@@ -67,9 +68,10 @@ class Caller:
     def must_set_two_factor(self) -> bool:
         return self.security.require_two_factor and self.admin.totp_enabled_at is None
 
-    def password_was_typed(self) -> bool:
+    def password_was_typed(self, within: timedelta = PASSWORD_AGAIN) -> bool:
+        """In this session: at the sign-in, or later when the page asked again."""
         at = self.session.reauthenticated_at
-        return at is not None and datetime.now(UTC) - at < PASSWORD_AGAIN
+        return at is not None and datetime.now(UTC) - at < within
 
 
 def narrow(db: Session, tenant: UUID) -> None:
@@ -115,13 +117,15 @@ def caller(request: Request, db: Database) -> Caller:
 SignedIn = Annotated[Caller, Depends(caller, scope="function")]
 
 
-def needs(permission: str, *, password_again: bool = False) -> Callable[[Caller], Caller]:
+def needs(
+    permission: str, *, password_again: bool = False, within: timedelta = PASSWORD_AGAIN
+) -> Callable[[Caller], Caller]:
     def check(who: SignedIn) -> Caller:
         if who.must_set_two_factor:
             raise AppError("two_factor_first")
         if permission not in who.permissions:
             raise AppError("not_allowed")
-        if password_again and not who.password_was_typed():
+        if password_again and not who.password_was_typed(within):
             raise AppError("password_again")
         return who
 

@@ -4,17 +4,26 @@ import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { ErrorBox, Loading, PageHeader } from "../components/basics";
 import { Overlays } from "../components/overlays";
-import { PlainPage, Shell } from "../components/shell";
+import { PlainPage, Shell, WizardShell } from "../components/shell";
 import { AccountPage, TwoFactorFirst } from "../features/account";
 import { AdminsPage } from "../features/admins";
 import { AuditPage } from "../features/audit";
 import { CertificatePage } from "../features/certificate";
+import { ConnectionsPage, ServerPage } from "../features/connections";
+import { DevicePage, DevicesPage, NewDevicePage, ServerDownPage } from "../features/devices";
 import { EmailPage } from "../features/email";
 import { HomePage } from "../features/home";
+import { ImportPage, YearChangePage } from "../features/import";
 import { OrganizationPage } from "../features/organization";
+import { NewPlanPage, PlanPage, PlansPage } from "../features/plans";
 import { SecurityPage } from "../features/security";
 import { SettingsPage } from "../features/settings";
 import { ForgotPage, LoginPage, NewPasswordPage, SetupPage } from "../features/sign-in";
+import { LimitsPage, TestPage, ToolsPage } from "../features/tools";
+import { UserPage } from "../features/user";
+import { UsersPage } from "../features/users";
+import { VoucherSettingsPage, VouchersPage } from "../features/vouchers";
+import { WizardPage, WizardStart } from "../features/wizard";
 import { ApiError, api, onSignedOut } from "../lib/api";
 import { MeProvider, useMay, useMeQuery } from "./me";
 
@@ -43,7 +52,13 @@ function SignedIn() {
     return (
       <MeProvider me={me.data}>
         <Overlays>
-          <Shell>{me.data.must_set_two_factor ? <TwoFactorFirst /> : <Outlet />}</Shell>
+          {pathname.startsWith("/setup/") && !me.data.must_set_two_factor ? (
+            <WizardShell>
+              <Outlet />
+            </WizardShell>
+          ) : (
+            <Shell>{me.data.must_set_two_factor ? <TwoFactorFirst /> : <Outlet />}</Shell>
+          )}
         </Overlays>
       </MeProvider>
     );
@@ -102,7 +117,8 @@ function Broken() {
 }
 
 export function Pages() {
-  const manage = (page: ReactNode) => <Needs permission="settings.manage">{page}</Needs>;
+  const needs = (permission: string, page: ReactNode) => <Needs permission={permission}>{page}</Needs>;
+  const manage = (page: ReactNode) => needs("settings.manage", page);
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -113,6 +129,24 @@ export function Pages() {
       <Route element={<SignedIn />}>
         <Route index element={<HomePage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/setup/start" element={<WizardStart />} />
+        <Route path="/setup/:step" element={<WizardPage />} />
+        <Route path="/users" element={<UsersPage />} />
+        <Route path="/users/import" element={needs("users.manage", <ImportPage />)} />
+        <Route path="/users/year-change" element={needs("users.manage", <YearChangePage />)} />
+        <Route path="/users/:id" element={<UserPage />} />
+        <Route path="/plans" element={<PlansPage />} />
+        <Route path="/plans/new" element={needs("plans.manage", <NewPlanPage />)} />
+        <Route path="/plans/:id" element={<PlanPage />} />
+        <Route path="/devices" element={<DevicesPage />} />
+        <Route path="/devices/new" element={needs("devices.manage", <NewDevicePage />)} />
+        <Route path="/devices/:id" element={<DevicePage />} />
+        <Route path="/devices/:id/server-down" element={<ServerDownPage />} />
+        <Route path="/guests" element={<Navigate to="/guests/vouchers" replace />} />
+        <Route path="/guests/vouchers" element={<VouchersPage />} />
+        <Route path="/tools" element={<ToolsPage />} />
+        <Route path="/tools/test" element={needs("tools.use", <TestPage />)} />
+        <Route path="/help/limits" element={<LimitsPage />} />
         <Route
           path="/settings"
           element={
@@ -122,6 +156,9 @@ export function Pages() {
           }
         />
         <Route path="/settings/organization" element={manage(<OrganizationPage />)} />
+        <Route path="/settings/connections" element={manage(<ConnectionsPage />)} />
+        <Route path="/settings/server" element={manage(<ServerPage />)} />
+        <Route path="/settings/vouchers" element={manage(<VoucherSettingsPage />)} />
         <Route path="/settings/security" element={manage(<SecurityPage />)} />
         <Route path="/settings/email" element={manage(<EmailPage />)} />
         <Route
