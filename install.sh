@@ -854,7 +854,9 @@ run_uninstall() {
 	rm -f /usr/local/bin/easyradius
 	say ""
 	if [ $delete = no ]; then
-		sed -i '/^complete=/d; /^freeradius/d' "$LIBRARY/install-state"
+		sed -i '/^complete=/d' "$LIBRARY/install-state"
+		# The old FreeRADIUS runs again, so the next installation has to ask and save it again.
+		if [ "$before" = before ]; then sed -i '/^freeradius/d' "$LIBRARY/install-state"; fi
 		say "EasyRADIUS is removed. Your data is still here: the database, $STATE and $BACKUPS."
 		say "Run the installer again to continue with it, or --uninstall again to delete it."
 		return
