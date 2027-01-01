@@ -9,11 +9,13 @@ case "${1:-docker}" in
 docker)
 	inside() { docker compose exec -T api "$@"; }
 	radclient() { docker compose exec -T radius radclient "$@"; }
+	service_log() { docker compose logs --since 30s radius; }
 	host=radius
 	;;
 server)
 	inside() { "$@"; }
 	radclient() { command radclient "$@"; }
+	service_log() { journalctl --no-pager --since -30s -u freeradius -u 'easyradius-*' && grep Udp: /proc/net/snmp && cat /proc/loadavg; }
 	host=127.0.0.1
 	;;
 esac
@@ -28,6 +30,8 @@ check() { # check "what" "expected pattern" "output"
 		echo "FAIL $number  $1"
 		echo "     expected: $2"
 		sed 's/^/     | /' <<<"$3"
+		echo "     what the services wrote until $(date +%T):"
+		service_log 2>&1 | tail -n 40 | sed 's/^/     > /' || true
 		failed=$((failed + 1))
 	fi
 }
