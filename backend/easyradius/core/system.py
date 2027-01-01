@@ -73,6 +73,7 @@ def host_allowed(host: str, web_name: str | None) -> bool:
             "localhost",
             socket.gethostname().lower(),
             (web_name or "").lower(),
+            (config().server_address or "").lower(),
             *config().allowed_hosts,
         }
     return True

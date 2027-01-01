@@ -1,0 +1,40 @@
+# managed by EasyRADIUS - do not edit; changes are lost
+[Unit]
+Description=EasyRADIUS web application
+After=network-online.target postgresql.service easyradius-agent.service
+Wants=network-online.target
+
+[Service]
+User=easyradius
+Group=easyradius
+EnvironmentFile=/etc/easyradius/app.env
+RuntimeDirectory=easyradius
+RuntimeDirectoryMode=0755
+UMask=0007
+# Only Caddy on this machine can reach the socket, so its word about the visitor's address counts.
+ExecStart=/opt/easyradius/current/python/bin/python3 -I -m uvicorn easyradius.api.app:app --uds /run/easyradius/api.sock --no-access-log --no-server-header --proxy-headers --forwarded-allow-ips "*"
+Restart=always
+RestartSec=2
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "sign_in_email": "The email address of your admin account. Example: mona@example.com",
+    "sign_in_password": "The password you chose for this dashboard. It is not the Wi-Fi password.",
+    "two_factor_code": "A code app on your phone shows it. It changes every 30 seconds.",
+    "recovery_code": "One of the codes you saved when you turned on two-factor sign-in. Each works once.",
+    "setup_code": "It proves that you installed this server. Without it, somebody else on the network could take it over.",
+    "your_name": "Shown in the menu and in the record of changes. Example: Mona",
+    "your_email": "You sign in with it, and password links go there. Example: mona@example.com",
+    "new_password": "At least 12 characters. Long and easy to remember is better than short and complicated. Example idea: four words that don't belong together.",
+    "your_password": "The password you use to sign in to this dashboard.",
+    "your_language": "The language of this dashboard for you. Other admins choose their own.",
+    "theme": "Light or dark. “Same as this device” follows your phone or computer.",
+    "organization_name": "Your company, school or shop. It appears in emails. Example: Al Noor School",
+    "time_zone": "All times on the screens and in emails use it. Example: Asia/Baghdad",
+    "default_language": "Used for emails and for new people until they choose their own.",
+    "digits": "How numbers look in Arabic: 1 2 3 or ١ ٢ ٣. Codes and addresses always use 1 2 3.",
+    "require_two_factor": "Every admin then needs the password and a code from their phone. We recommend it.",
+    "idle_minutes": "Protects a computer somebody left open. Usual: 30 minutes. From 5 to 480.",
+    "total_hours": "Even active admins sign in again after this time. Usual: 12 hours. From 1 to 72.",
+    "smtp_host": "The computer that sends your email. Your email provider tells you its name. Example: smtp.office365.com",
+    "smtp_user": "Usually the full email address of the mailbox. Leave it empty if your server needs none.",
+    "smtp_password": "Gmail and Microsoft often need an “app password” instead of your normal one.",
+    "from_address": "People see this address as the sender. Example: wifi@example.com",
+    "from_name": "The name next to the sender address. Example: Al Noor School Wi-Fi",
+    "smtp_security": "Protects your password and messages on the way to the email server. Keep the usual choice unless your provider says otherwise.",
+    "smtp_port": "The door number of the email server. Usual: 587. Some providers use 465.",
+    "test_to": "We send one short email there, so you can see that it works.",
+    "web_name": "The name people type to open this page. Example: wifi.example.com. A public IP address also works.",
+    "lets_encrypt_email": "Let's Encrypt can write to it if there is a problem with your certificate.",
+    "certificate_file": "A text file that starts with BEGIN CERTIFICATE. It often ends in .pem or .crt. Include the whole chain.",
+    "key_file": "The secret file that belongs to the certificate. It often ends in .key. We store it safely and never show it.",
+    "fingerprint": "When the browser warns you, compare this with the certificate in the browser. If both are the same, it is really your server.",
+    "admin_name": "The name of the person, as others know them. Example: Omar",
+    "admin_email": "They sign in with this address, and the invitation goes there.",
+    "admin_role": "What this person may do. Choose the smallest role that is enough.",
+    "admin_language": "The language of the invitation and of the dashboard. They can change it later.",
+    "audit_search": "The name of the admin who made the change, or of what was changed. Example: Mona",
+    "audit_action": "Show only one kind of change, for example sign-ins.",
+    "audit_period": "How far back to look."
+  },
+  "pages": {
+    "home": {
+      "title": "About the home page",
+      "text": "Here you see at a glance whether everything works.\nGreen means good. Yellow needs your attention soon. Red needs it now, and the line says what to do.\nThe server tries a real test login every minute."
+    },
+    "settings": {
+      "title": "About settings",
+      "text": "Each card opens one topic.\nNothing changes before you press Save.\nEach field has a question mark. Press it to read what the field does."
+    },
+    "organization": {
+      "title": "About organization and language",
+      "text": "Check the time zone first: wrong times are the most common surprise.\nThe usual language is for emails and new people. Your own language is in the bar at the top."
+    },
+    "admins": {
+      "title": "About admins",
+      "text": "Admins manage this system. They are not the people who use the Wi-Fi.\nAdd an admin, then send them the link. They choose their own password, so you never know it.\nKeep at least two super admins. One can then help the other after a lost phone."
+    },
+    "security": {
+      "title": "About sign-in rules",
+      "text": "These rules are for admins, not for Wi-Fi users.\nTwo-factor sign-in for everyone is the best protection. Turn it on for yourself first.\nAfter five wrong passwords an account is locked for 15 minutes."
+    },
+    "web_certificate": {
+      "title": "About the web page certificate",
+      "text": "It proves to browsers that this page is really your server.\nIf your server has a name on the internet, choose the free certificate.\nOnly inside your own network? Keep the one made by this server, and compare the fingerprint once when the browser warns you.\nIt is separate from the Wi-Fi certificate."
+    },
+    "email": {
+      "title": "About email",
+      "text": "The server needs a mailbox to send password links and invitations.\nAsk your email provider for the server name, the user name and the password.\nSave, then send a test. If it fails, the message says what to change.\nWithout email, you can still copy links and send them yourself."
+    },
+    "audit_log": {
+      "title": "About this record",
+      "text": "Every change is written here with the time, the name and the address.\nNobody can change or delete an entry, not even a super admin.\nPasswords never appear here."
+    },
+    "account": {
+      "title": "About your account",
+      "text": "Turn on two-factor sign-in and keep the recovery codes in a safe place.\nIf you see a device you don't know in the list, sign it out and change your password."
+    }
+  }
+}

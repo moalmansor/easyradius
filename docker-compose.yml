@@ -1,0 +1,139 @@
+# EasyRADIUS with Docker, as an alternative to install.sh.
+#
+#   1. Write the address that people and routers use for this server into a file named .env:
+#        SERVER_ADDRESS=192.168.1.10
+#   2. docker compose up -d
+#   3. docker compose exec api easyradius setup-code
+#   4. Open https://<address> and type the code.
+#
+# All passwords are made on the first start. Nothing secret is in this file.
+name: easyradius
+
+x-app: &app
+  image: ${ER_IMAGE:-ghcr.io/moalmansor/easyradius}:${ER_VERSION:-latest}
+  restart: unless-stopped
+  environment: &environment
+    ER_RADIUS_HOST: radius
+    ER_SELF_NETWORK: 10.213.77.0/24
+    ER_PROXY_ADDRESS: proxy:443
+    ER_SERVER_ADDRESS: ${SERVER_ADDRESS:?Write SERVER_ADDRESS=... into the file .env, for example SERVER_ADDRESS=192.168.1.10}
+    ER_NODE_NAME: ${SERVER_ADDRESS}
+    ER_IPV6: "0"
+  volumes: &volumes
+    - config:/etc/easyradius
+    - helper:/run/easyradius-agent
+    - ./backups:/var/backups/easyradius
+  networks: [inside]
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  secrets:
+    <<: *app
+    command: [secrets]
+    restart: "no"
+    volumes:
+      - config:/etc/easyradius
+      - database-password:/run/database-password
+
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/database-password/password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - database:/var/lib/postgresql
+      - database-password:/run/database-password:ro
+    networks: [inside]
+    logging: *logging
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, pg_isready, -q, -h, 127.0.0.1, -U, postgres]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  database-setup:
+    <<: *app
+    command: [database]
+    restart: "no"
+    volumes:
+      - config:/etc/easyradius
+      - database-password:/run/database-password:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  radius:
+    image: ${ER_IMAGE:-ghcr.io/moalmansor/easyradius}-radius:${ER_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      ER_PROXY_ADDRESS: proxy:443
+      ER_API_UPSTREAM: api:8000
+    volumes:
+      - config:/etc/easyradius
+      - helper:/run/easyradius-agent
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    networks: [inside]
+    logging: *logging
+    depends_on:
+      database-setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, test, -S, /run/easyradius-agent/agent.sock]
+      interval: 2s
+      retries: 30
+
+  configure:
+    <<: *app
+    command: [configure]
+    restart: "no"
+    depends_on:
+      radius: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: [api]
+    depends_on:
+      configure: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, /opt/easyradius/current/python/bin/python3, -I, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *app
+    command: [worker]
+    depends_on:
+      configure: { condition: service_completed_successfully }
+
+  proxy:
+    image: ${ER_IMAGE:-ghcr.io/moalmansor/easyradius}-proxy:${ER_VERSION:-latest}
+    restart: unless-stopped
+    volumes:
+      - config:/etc/easyradius:ro
+      - certificates:/data
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [inside]
+    logging: *logging
+    depends_on:
+      api: { condition: service_healthy }
+
+networks:
+  inside:
+    ipam:
+      config:
+        - subnet: 10.213.77.0/24
+
+volumes:
+  config:
+  database:
+  database-password:
+  helper:
+  certificates:

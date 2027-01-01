@@ -71,9 +71,8 @@ class FreeRadius3:
 
     @staticmethod
     def _check(system: SystemLogin) -> dict[str, str]:
-        host = "127.0.0.1"  # the helper runs next to FreeRADIUS
         return {
-            "host": host,
+            "host": config().radius_host,
             "secret": system.secret,
             "username": system.username,
             "password": system.password,

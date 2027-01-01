@@ -8,6 +8,7 @@ import time
 from typing import Protocol
 
 RADIUS = "freeradius"
+RADIUS_USER = "freerad"
 SERVICES = ("easyradius-api", "easyradius-worker", "easyradius-agent", RADIUS, "caddy", "postgresql")
 
 
@@ -46,7 +47,7 @@ class Container:
         threading.Thread(target=self._keep_running, daemon=True).start()
 
     def _start(self) -> None:
-        self.process = subprocess.Popen(self.command)  # noqa: S603
+        self.process = subprocess.Popen(self.command, user=RADIUS_USER, group=RADIUS_USER, extra_groups=[])  # noqa: S603
 
     def _keep_running(self) -> None:
         while True:
