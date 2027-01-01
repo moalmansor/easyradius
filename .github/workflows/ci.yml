@@ -202,3 +202,10 @@ jobs:
       - uses: github/codeql-action/init@v4 # nosemgrep -- made by GitHub itself
         with: { languages: "python, javascript-typescript, actions" }
       - uses: github/codeql-action/analyze@v4 # nosemgrep -- made by GitHub itself
+        with: { output: codeql-results, upload: failure-only }
+      # RADIUS demands MD5 and SHA-1 (RFC 2865, 2866, 3579, 2759, 1994). So this one rule is left out in the two files
+      # that speak RADIUS, and nowhere else. CodeQL's own configuration can't do that per file (docs/decisions/0026).
+      - name: Leave out the weak hashes that the RADIUS standards demand
+        run: python3 tools/codeql-exceptions.py codeql-results
+      - uses: github/codeql-action/upload-sarif@v4 # nosemgrep -- made by GitHub itself
+        with: { sarif_file: codeql-results }

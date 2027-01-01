@@ -3580,7 +3580,7 @@ The load test in Phase 7 uses 10,000 users, 300 logins and 100 usage reports per
 | Browser | Playwright: Chromium, Firefox, WebKit; desktop and phone; **English and Arabic** | Wizard, all main pages, guest page; screenshots light and dark as artifacts |
 | Installer | Containers with systemd and their own firewall | Ubuntu 24.04, 26.04, Debian 12, 13 on x86-64 and ARM64: fresh, twice, upgrade, uninstall, SSH still open, port conflict |
 | Load | k6 for the web, `radperf`/`radclient -p` for RADIUS | Section 9 |
-| Security | Ruff security rules, CodeQL, Dependabot, secret scanning, `pip-audit`, `npm audit`, Semgrep, Gitleaks, Grype | Every pull request |
+| Security | Ruff security rules, CodeQL (one exception for two files, [ADR 0026](decisions/0026-codeql-weak-hash-exceptions.md)), Dependabot, secret scanning, `pip-audit`, `npm audit`, Semgrep, Gitleaks, Grype | Every pull request |
 | Words | Custom check | Missing translations, forbidden words, settings without help |
 
 **RADIUS end-to-end cases**, added in the phase that builds the feature:
