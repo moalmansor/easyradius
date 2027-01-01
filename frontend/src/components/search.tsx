@@ -97,7 +97,9 @@ function Box({ close }: { close: () => void }) {
               <>
                 <Icon aria-hidden className="size-5 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
-                  <bdi className="block truncate font-semibold">{item.title}</bdi>
+                  <span className="block truncate font-semibold">
+                    <bdi>{item.title}</bdi>
+                  </span>
                   <span className="block truncate text-sm text-muted">
                     {t(`search.kind.${item.kind}`)}
                     {item.detail && (

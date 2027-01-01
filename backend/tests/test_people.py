@@ -263,6 +263,8 @@ def test_year_change(boss, plans):
               for n in range(4)}  # fmt: skip
     add(boss, "boss", reference_number="1", plan_id=plans["Staff"])
     add(boss, "no-number", plan_id=plans["Students"])
+    usual = send(boss, "/users/year-change", table("Student number", "1000"))
+    assert (usual["plans"], usual["leaves"]) == ([plans["Students"]], 3)  # never somebody of the staff
     found = send(boss, f"/users/year-change?plans={plans['Students']}", table(
         "Student number,Class,End date", "1000,Staff,2031-06-30", "1001,Students,", "9999,Staff,", "1002,Nowhere,",
     ))  # fmt: skip

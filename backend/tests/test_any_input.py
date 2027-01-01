@@ -8,6 +8,7 @@ from hypothesis import HealthCheck, given, settings
 from starlette.testclient import TestClient
 
 from easyradius.api.app import app
+from easyradius.radius.fr3 import client
 
 schema = schemathesis.openapi.from_dict(app.openapi())
 OPERATIONS = [found.ok() for found in schema.get_all_operations()]
@@ -29,7 +30,9 @@ def _send(client: TestClient, case: schemathesis.Case):
 
 
 @pytest.mark.parametrize("operation", OPERATIONS, ids=lambda o: o.label)
-def test_generated_input(operation, boss) -> None:
+def test_generated_input(operation, boss, monkeypatch) -> None:
+    # No login service runs here. Waiting the full 5 seconds for it each time would show nothing more.
+    monkeypatch.setitem(client.sign_in.__kwdefaults__, "timeout", 0.05)
     signed_in = dict(boss.http.cookies)
 
     @given(case=operation.as_strategy())

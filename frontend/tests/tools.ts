@@ -69,8 +69,11 @@ export const test = base.extend<Extras>({
 export async function check(page: Page, language: Language, name: string) {
   await expect(page.locator("html")).toHaveAttribute("lang", language);
   await expect(page.locator("html")).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
-  await expect(page.getByRole("button", { name: "العربية", exact: true })).toBeInViewport();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  // An open window hides the page behind it from everybody, also from screen readers.
+  if ((await page.getByRole("dialog").count()) === 0) {
+    await expect(page.getByRole("button", { name: "العربية", exact: true })).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  }
   await expect(page.locator(".animate-pulse")).toHaveCount(0);
   const text = await page.locator("body").innerText();
   expect(text, "a text is missing").not.toMatch(NAMES);

@@ -293,7 +293,9 @@ function Codes({ batches }: { batches: Batch[] }) {
                     cell: (v) => (
                       <>
                         <Ltr mono>{v.code}</Ltr>
-                        <bdi className="block text-sm text-muted md:hidden">{v.plan}</bdi>
+                        <span className="block text-sm text-muted md:hidden">
+                          <bdi>{v.plan}</bdi>
+                        </span>
                       </>
                     ),
                   },

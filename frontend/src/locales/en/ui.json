@@ -1031,11 +1031,14 @@
     },
     "moves_one": "{{n}} person changes",
     "moves_other": "{{n}} people change",
-    "leave_one": "Disable {{n}} person who is not in the file",
-    "leave_other": "Disable {{n}} people who are not in the file",
     "leaving": "Not in the file",
     "button_one": "Change {{n}} person",
-    "button_other": "Change {{n}} people"
+    "button_other": "Change {{n}} people",
+    "leave": "Disable people who are not in the file",
+    "whichPlans": "Look only at people who have one of these plans now:",
+    "leaves_one": "{{n}} person is not in the file",
+    "leaves_other": "{{n}} people are not in the file",
+    "nobodyLeaves": "Everyone on these plans is in the file."
   },
   "plans": {
     "text": "A plan decides the speed, the hours and how many devices. Each user has one plan.",

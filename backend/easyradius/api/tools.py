@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select, text
 
 from ..core import access, health, ratelimit, settings, system
 from ..core.audit import difference, record
+from ..core.cards import shown
 from ..core.db import system_session
 from ..core.errors import AppError
 from ..core.models import Alert, Brand, Device, Plan, SetupStep, User, UserOverride, VoucherBatch
@@ -140,12 +141,16 @@ def search(who: Viewer, q: Annotated[str, Query(min_length=1, max_length=100)]) 
         # Codes are printed as ABCD-EFGH and stored without the line.
         people = select(User, online()).where(
             User.deleted_at.is_(None),
-            or_(text(everything).bindparams(q=words), User.username == q.replace("-", "")),
+            or_(
+                text(everything).bindparams(q=words),
+                (User.kind != "person") & User.username.ilike(like(q.replace("-", ""))),
+            ),
         )
         for user, live in who.db.execute(people.order_by(User.kind, User.username).limit(5)):
             detail = user.username if user.full_name else user.email
-            found.append(Found(kind="user" if user.kind == "person" else "voucher", id=user.id,
-                               title=user.full_name or user.username, detail=detail, online=live))  # fmt: skip
+            name = user.full_name or (user.username if user.kind == "person" else shown(user.username))
+            kind: Literal["user", "voucher"] = "user" if user.kind == "person" else "voucher"
+            found.append(Found(kind=kind, id=user.id, title=name, detail=detail, online=live))
     if "devices.view" in who.permissions:
         routers = select(Device, Brand.name).join(Brand, Brand.key == Device.brand_key).where(
             Device.deleted_at.is_(None), or_(Device.name.ilike(words), func.host(Device.address).ilike(words))
@@ -158,7 +163,8 @@ def search(who: Viewer, q: Annotated[str, Query(min_length=1, max_length=100)]) 
     if "users.view" in who.permissions:
         sessions = who.db.execute(
             text(
-                """SELECT s.user_id, coalesce(u.full_name, s.username, ''), s.callingstationid,
+                """SELECT s.user_id, CASE WHEN u.kind = 'voucher' THEN upper(u.username::text)
+                    ELSE coalesce(u.full_name, s.username, '') END, s.callingstationid,
                   host(s.framedipaddress), d.name
                 FROM radius.radacct s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN devices d ON d.id = s.device_id
                 WHERE s.tenant_id = :t AND radius.is_online(s.acctstoptime, s.acctupdatetime, d.interim_seconds)

@@ -310,6 +310,11 @@ def test_search(boss, helper):
     ]  # fmt: skip
     assert boss("GET", "/search?q=192.168.1")[0]["kind"] == "device"
     assert boss("GET", "/search?q=%00") == []
+    plan = boss("GET", "/plans")[0]["id"] if boss("GET", "/plans") else boss("POST", "/plans", 201, name="P")["id"]
+    boss("POST", "/voucher-batches", 201, plan_id=plan, quantity=1)
+    code = boss("GET", "/vouchers")["items"][0]["code"]  # as printed: ABCD-EFGH
+    for typed in (code, code.lower(), code[:7]):
+        assert [(f["kind"], f["title"]) for f in boss("GET", f"/search?q={typed}")] == [("voucher", code)]
 
 
 def test_server_address_in_the_guides(boss, helper):

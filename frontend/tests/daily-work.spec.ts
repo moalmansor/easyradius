@@ -13,13 +13,14 @@ const like = (text: string) =>
       .join(".*"),
   );
 /** Names that belong to one browser only, because all of them work on the same server at the same time. */
-const own = (name: string, project: string) => `${name}-${project}`;
+// ER_AGAIN: for another run on the same server.
+const own = (name: string, project: string) => `${name}${process.env.ER_AGAIN ?? ""}-${project}`;
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
 test("a user: add, test, pause, take back, reset, delete, bring back", async ({ page, t, good }, info) => {
   const username = own("omar", info.project.name);
-  const name = `Omar ${info.project.name}`;
+  const name = own("Omar Ahmed", info.project.name);
   const box = page.getByRole("dialog");
   await page.goto("/users");
   await press(page, t.users.add);
@@ -43,7 +44,8 @@ test("a user: add, test, pause, take back, reset, delete, bring back", async ({ 
   await trial(password);
   await expect(page.getByText(t.test.works)).toBeVisible();
   await good("test-works");
-  await page.getByRole("link", { name: like(t.test.open) }).click();
+  await page.goto(`/users?q=${username}`);
+  await page.getByRole("link", { name }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
   await expect(page.getByText(t.users.testLogin).or(page.getByText(t.reason.ok.title)).first()).toBeVisible();
@@ -81,7 +83,7 @@ test("a user: add, test, pause, take back, reset, delete, bring back", async ({ 
 });
 
 test("many users: import, move together, new school year", async ({ page, t, good }, info) => {
-  const mark = info.project.name;
+  const mark = own("class", info.project.name);
   const people = ["hala", "zaid", "noor"].map((name) => own(name, mark));
   const csv = (rows: string[][]) => ({
     name: "people.csv",
@@ -120,7 +122,10 @@ test("many users: import, move together, new school year", async ({ page, t, goo
     ]),
   );
   await expect(page.getByText(t.import.nothingYet)).toBeVisible();
-  await expect(page.getByRole("checkbox")).not.toBeChecked(); // nobody is disabled by accident
+  const leave = page.getByRole("checkbox", { name: t.year.leave });
+  await expect(leave).not.toBeChecked(); // nobody is disabled by accident
+  await leave.check();
+  await expect(page.getByRole("row").filter({ hasText: people[2] as string })).toBeVisible();
   await good("year-change-check");
 });
 
@@ -153,8 +158,7 @@ test("a plan: create, hours, copy, delete", async ({ page, t, good }, info) => {
 
 test("a router: add, instructions, check, answer, delete, take back", async ({ page, t, good }, info) => {
   const name = own("Lobby", info.project.name);
-  const last =
-    10 + [...info.project.name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 199, 0);
+  const last = 10 + [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 199, 0);
   const box = page.getByRole("dialog");
   await page.goto("/devices/new");
   await page.getByRole("radio", { name: "Ubiquiti UniFi" }).check();
@@ -168,10 +172,7 @@ test("a router: add, instructions, check, answer, delete, take back", async ({ p
   await expect(page.getByText(t.check.waitingText)).toBeVisible();
   await good("device-check");
   await press(page, t.common.continue);
-
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
-  await good("device");
-  await page.getByRole("link", { name: t.down.answer }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(t.down.title);
   await page.getByRole("radio", { name: t.down.choices.everyone.title }).check();
   await expect(page.getByText(t.down.everyoneWarning)).toBeVisible();
   await good("server-down");
@@ -182,6 +183,7 @@ test("a router: add, instructions, check, answer, delete, take back", async ({ p
   await page.goto("/devices");
   await page.getByRole("link", { name }).click();
   await expect(page.getByText(t.down.choices.refuse.title)).toBeVisible();
+  await good("device");
   await press(page, t.common.delete);
   await box.getByRole("button", { name: t.devices.ask.delete.button, exact: true }).click();
   await expect(page).toHaveURL(/\/devices$/);

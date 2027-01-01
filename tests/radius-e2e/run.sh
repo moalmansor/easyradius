@@ -87,6 +87,80 @@ check "the same request made by hand, with Message-Authenticator, is accepted" "
 check "without Message-Authenticator it gets no answer (Blast-RADIUS)" "^silence" "$(by_hand False)"
 check "a wrong device password gets no answer" "No reply" "$(send auth wrong-secret "$user" "$good" "$seal")"
 
+echo "A router, a user and a voucher, as the web pages make them"
+people='
+import sys
+from sqlalchemy import select, text
+from easyradius.core import access
+from easyradius.core.db import system_session
+from easyradius.core.models import Device, Plan, Site, Tenant, User, Voucher, VoucherBatch
+from easyradius.core.crypto import random_id
+from uuid import UUID
+from ipaddress import ip_address
+new = lambda: UUID(bytes=random_id())
+'
+read -r token <<<"$(run "$people"'
+with system_session() as db:
+    tenant = db.scalars(select(Tenant)).first()
+    site = db.scalars(select(Site).where(Site.tenant_id == tenant.id)).first()
+    plan = Plan(id=new(), tenant_id=tenant.id, name="e2e", priority=99999, down_kbps=10000, up_kbps=2000, max_devices=1)
+    router = Device(id=new(), tenant_id=tenant.id, site_id=site.id, name="e2e", address=ip_address("127.0.0.9"),
+                    brand_key="mikrotik", profile="mikrotik")
+    secret = access.new_device_password()
+    access.set_device_password(router, secret)
+    db.add_all([plan, router])
+    db.flush()
+    person = User(id=new(), tenant_id=tenant.id, username="e2e-sara", plan_id=plan.id)
+    db.add(person)
+    batch = VoucherBatch(id=new(), tenant_id=tenant.id, plan_id=plan.id, name="e2e", quantity=1)
+    db.add(batch)
+    db.flush()
+    code = User(id=new(), tenant_id=tenant.id, username="e2ecode2", kind="voucher", plan_id=plan.id)
+    db.add(code)
+    db.flush()
+    db.add(Voucher(user_id=code.id, batch_id=batch.id, serial=1))
+    access.set_password(db, person, "correct-horse-7")
+    access.write_plan_answers(db, plan)
+access.sync_devices()
+print(secret)' | tail -1)"
+clean() {
+	run "$people"'
+with system_session() as db:
+    for table, column in (("users", "username"), ("voucher_batches", "name"), ("plans", "name"), ("devices", "name")):
+        db.execute(text("DELETE FROM app." + table + " WHERE " + column + "::text LIKE :e"), {"e": "e2e%"})
+access.sync_devices()' >/dev/null
+}
+trap clean EXIT
+[ -n "$token" ] || exit 1
+# ask kind port attributes...   like the router with the address 127.0.0.9
+ask() {
+	local kind=$1 port=$2
+	shift 2
+	printf '%s\n' 'Packet-Src-IP-Address = 127.0.0.9' 'NAS-IP-Address = 127.0.0.9' "$@" "$seal" |
+		radclient -x -r 1 -t 3 "127.0.0.1:$port" "$kind" "$token" 2>&1 || true
+}
+sara='User-Name = "e2e-sara"' phone='Calling-Station-Id = "02-00-00-00-00-09"'
+found=$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' "$phone")
+check "a user signs in through the router" "Access-Accept" "$found"
+check "the router gets the speed in its own words" 'Mikrotik-Rate-Limit = "2M/10M"|Mikrotik-Rate-Limit = "2000k/10000k"' "$found"
+check "MS-CHAP, as for Wi-Fi and VPN" "Access-Accept" "$(ask auth 1812 "$sara" 'MS-CHAP-Password = "correct-horse-7"' "$phone")"
+check "a wrong password is refused" "Access-Reject" "$(ask auth 1812 "$sara" 'User-Password = "wrong"' "$phone")"
+check "a voucher needs only its code, in any writing" "Access-Accept" \
+	"$(ask auth 1812 'User-Name = "E2EC-ODE2"' 'User-Password = ""' "$phone")"
+check "the router reports who is connected" "Accounting-Response" \
+	"$(seal='' ask acct 1813 "$sara" "$phone" 'Acct-Status-Type = Start' 'Acct-Session-Id = "e2e-1"')"
+check "one device more than the plan allows is refused" "Access-Reject" \
+	"$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' 'Calling-Station-Id = "02-00-00-00-00-0A"')"
+ask acct 1813 "$sara" "$phone" 'Acct-Status-Type = Stop' 'Acct-Session-Id = "e2e-1"' >/dev/null
+check "after it has left, the other device may sign in" "Access-Accept" \
+	"$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' 'Calling-Station-Id = "02-00-00-00-00-0A"')"
+check "nobody opens the admin page of the router with a Wi-Fi password" "Access-Reject" \
+	"$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' 'Service-Type = Login-User')"
+run "$people"'
+with system_session() as db:
+    db.scalars(select(User).where(User.username == "e2e-sara")).one().status = "disabled"'
+check "a disabled user is refused at once" "Access-Reject" "$(ask auth 1812 "$sara" 'User-Password = "correct-horse-7"' "$phone")"
+
 echo "Changes of the configuration"
 apply() { # apply "python that changes files"
 	run "

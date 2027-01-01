@@ -8,7 +8,7 @@ import { useChange } from "../components/overlays";
 import { useTitle } from "../components/shell";
 import { api, type Changed } from "../lib/api";
 import { useMany } from "../lib/format";
-import { nameOf, undo } from "./users";
+import { nameOf, undo, usePlans } from "./users";
 
 interface Problem {
   row: number;
@@ -39,6 +39,7 @@ interface Year {
   wrong: number;
   problems: Problem[];
   leaving: { username: string; full_name: string | null; plan: string | null }[];
+  plans: string[];
 }
 const REFRESH = ["users", "user", "plans", "dashboard", "checklist"];
 const KINDS = ".xlsx,.csv";
@@ -85,7 +86,10 @@ function Problems({ problems, wrong }: { problems: Problem[]; wrong: number }) {
             title: t("import.row"),
             cell: (p) => (
               <>
-                {p.row} <bdi className="block break-all text-sm text-muted">{p.name}</bdi>
+                {p.row}{" "}
+                <span className="block break-all text-sm text-muted">
+                  <bdi>{p.name}</bdi>
+                </span>
               </>
             ),
           },
@@ -289,21 +293,28 @@ function Sample({ rows }: { rows: Record<string, string>[] }) {
 export function YearChangePage() {
   const { t } = useTranslation();
   const many = useMany();
+  const [data, setData] = useState<Year | null>(null); // stays while another choice is being read
   const [leave, setLeave] = useState(false);
   const title = t("year.title");
   useTitle(title);
   const look = useChange({
-    run: (file: File) => api<Year>("POST", "/users/year-change", new Blob([file])),
-    after: () => setLeave(false),
+    run: ({ file, plans }: { file: File; plans?: string[] }) =>
+      api<Year>(
+        "POST",
+        `/users/year-change${plans ? `?${plans.map((id) => `plans=${id}`).join("&")}` : ""}`,
+        new Blob([file]),
+      ),
+    after: (found) => setData(found),
   });
+  const plans = usePlans();
+  const [file, setFile] = useState<File | null>(null);
   const save = useChange({
     run: (id: string) => api<Imported>("POST", `/users/year-change/${id}/apply`, { disable_missing: leave }),
     done: (r) => many("users.changed", r.changed),
     undo: (r) => undo(r as unknown as Changed),
     refresh: REFRESH,
-    after: () => look.reset(),
+    after: () => setData(null),
   });
-  const data = look.data;
   const count = (data?.moves ?? 0) + (leave ? (data?.leaves ?? 0) : 0);
   return (
     <>
@@ -324,9 +335,11 @@ export function YearChangePage() {
               help="year_file"
               accept={KINDS}
               busy={look.isPending}
-              onFile={(file) => {
+              onFile={(chosen) => {
                 save.reset();
-                look.mutate(file);
+                setLeave(false);
+                setFile(chosen);
+                look.mutate({ file: chosen });
               }}
             />
             {look.isPending && <p role="status">{t("import.reading")}</p>}
@@ -341,15 +354,46 @@ export function YearChangePage() {
                   <p>{t("import.nothingYet")}</p>
                 </Notice>
                 <State state={data.moves ? "ok" : "problem"}>{many("year.moves", data.moves)}</State>
-                {data.leaves > 0 && (
+                <CheckField
+                  label={t("year.leave")}
+                  help="year_leave"
+                  name="disable_missing"
+                  checked={leave}
+                  onChange={setLeave}
+                />
+                {leave && (
+                  <fieldset className="ms-8 space-y-2">
+                    <legend className="mb-2">{t("year.whichPlans")}</legend>
+                    {plans.data?.map((plan) => {
+                      const on = data.plans.includes(plan.id);
+                      return (
+                        <label key={plan.id} className="flex min-h-11 cursor-pointer items-center gap-3">
+                          <input
+                            type="checkbox"
+                            className="size-5 cursor-pointer accent-primary"
+                            checked={on}
+                            // One plan has to stay: without any, nobody could be missing.
+                            disabled={look.isPending || (on && data.plans.length === 1)}
+                            onChange={() =>
+                              file &&
+                              look.mutate({
+                                file,
+                                plans: on
+                                  ? data.plans.filter((id) => id !== plan.id)
+                                  : [...data.plans, plan.id],
+                              })
+                            }
+                          />
+                          <bdi>{plan.name}</bdi>
+                        </label>
+                      );
+                    })}
+                  </fieldset>
+                )}
+                {leave && data.leaves === 0 && <p className="text-muted">{t("year.nobodyLeaves")}</p>}
+                {leave && data.leaves > 0 && (
                   <>
-                    <CheckField
-                      label={many("year.leave", data.leaves)}
-                      help="year_leave"
-                      name="disable_missing"
-                      checked={leave}
-                      onChange={setLeave}
-                    />
+                    <State state="warning">{many("year.leaves", data.leaves)}</State>
                     <Table
                       caption={t("year.leaving")}
                       rows={data.leaving}

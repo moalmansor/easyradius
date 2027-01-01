@@ -102,6 +102,7 @@ class YearPreview(BaseModel):
     wrong: int
     problems: list[Problem]
     leaving: list[Person]
+    plans: list[UUID]  # whose people count as gone when the file does not name them
 
 
 class YearApply(Shape):
@@ -363,7 +364,8 @@ def year_preview(
     who: Manager, content: File, plans: Annotated[list[UUID] | None, Query(max_length=100)] = None
 ) -> YearPreview:
     """A file with the number of each person, the new plan and, if you like, the new end.
-    `plans`: who counts as missing when the file does not name them (for example the plans of students)."""
+    `plans`: whose people count as gone when the file does not name them (for example the plans of all students).
+    Without it, these are the plans that the people in the file have now, so that nobody else is ever touched."""
     head, rows = tables.read(content)
     columns, _ = _columns(head, "reference_number")
     known = _plans(who)
@@ -394,9 +396,9 @@ def year_preview(
             problems.append(Problem(row=number, name=key[:64], code=code, suggestion=hint))  # type: ignore[arg-type]
         else:
             good.append(clean)
-    leaving = [
-        u for u in everyone if u.plan_id in (plans or []) and u.reference_number not in numbers and u.status == "active"
-    ]
+    if plans is None:
+        plans = sorted({p for key, _ in numbers.items() if key in by_number and (p := by_number[key].plan_id)})
+    leaving = [u for u in everyone if u.plan_id in plans and u.reference_number not in numbers and u.status == "active"]
     names = {p.id: p.name for p in known.values()}
     return YearPreview(
         id=_keep(who, "year_change", good, {"missing": [str(u.id) for u in leaving]}, len(good)),
@@ -408,6 +410,7 @@ def year_preview(
             Person(username=u.username, full_name=u.full_name, plan=names.get(u.plan_id) if u.plan_id else None)
             for u in leaving[:SHOWN]
         ],
+        plans=plans,
     )
 
 

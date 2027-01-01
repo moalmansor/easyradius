@@ -88,7 +88,15 @@ test("a new admin: link, password, two-factor, recovery code", async ({
   await page.getByLabel(t.field.name, { exact: true }).fill("Omar");
   await page.getByLabel(t.field.email, { exact: true }).fill(email);
   await page.getByRole("button", { name: t.admins.create }).click();
-  const link = await page.getByLabel(t.admins.link, { exact: true }).inputValue();
+  // Five minutes after the sign-in, important changes ask for the password again.
+  const shown = page.getByLabel(t.admins.link, { exact: true });
+  const again = page.getByLabel(t.password.yours, { exact: true });
+  await expect(shown.or(again)).toBeVisible();
+  if (await again.isVisible()) {
+    await again.fill(PASSWORD);
+    await page.keyboard.press("Enter");
+  }
+  const link = await shown.inputValue();
   expect(link.startsWith(`${new URL(page.url()).origin}/welcome#`), link).toBe(true);
   await page.getByRole("button", { name: t.common.done }).click();
   const card = page.getByRole("listitem").filter({ hasText: email });

@@ -329,7 +329,7 @@ function HoursField({ value, onChange }: { value: Hours[]; onChange: (hours: Hou
                       const days = on ? row.weekdays.filter((d) => d !== day) : [...row.weekdays, day];
                       if (days.length) change(index, { weekdays: days.sort() });
                     }}
-                    className={`min-h-11 min-w-12 rounded-control border px-2 ${on ? "border-primary bg-primary/12 font-semibold text-primary" : "border-control"}`}
+                    className={`min-h-11 min-w-12 rounded-control border px-2 ${on ? "border-primary bg-primary font-semibold text-on-primary" : "border-control"}`}
                   >
                     {format.weekday(day)}
                   </button>

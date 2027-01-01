@@ -70,7 +70,7 @@
     "import_file": "One line for each person. The first line holds the names of the columns, in English or Arabic.",
     "import_update": "For people who exist already, we take the name, plan and other details from the file. Empty cells change nothing.",
     "year_file": "We find each person by the student or employee number, so names may be written differently.",
-    "year_leave": "For people who left. They can't connect any more, but nothing is deleted. Look at the list first.",
+    "year_leave": "For people who left. They can't connect any more, but nothing is deleted. People on other plans, such as staff, are never touched.",
     "brand": "The maker of your router or access point. We then send the right settings and show the right steps. Choose “Other” if you are not sure.",
     "device_model": "Some makers have several kinds that need different steps.",
     "device_name": "So that you recognize it in lists.",

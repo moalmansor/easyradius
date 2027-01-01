@@ -42,7 +42,9 @@ function Tile({ to, name, value }: { to: string | null; name: string; value: str
   const body = (
     <>
       <span className="block text-sm text-muted">{name}</span>
-      <bdi className="block text-2xl font-semibold">{value}</bdi>
+      <span className="block text-2xl font-semibold">
+        <bdi>{value}</bdi>
+      </span>
     </>
   );
   return to ? (

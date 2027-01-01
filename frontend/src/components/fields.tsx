@@ -305,7 +305,7 @@ export function ChoiceField<T extends string>({
         {choices.map((choice) => (
           <label
             key={choice.value}
-            className={`flex min-h-11 cursor-pointer gap-3 rounded-control border bg-surface p-3 ${columns ? "items-center" : "items-start"} ${value === choice.value ? "border-primary ring-1 ring-primary" : "border-control"}`}
+            className={`flex min-h-11 cursor-pointer rounded-control border bg-surface ${columns ? "items-center gap-2 p-2.5 max-sm:text-sm sm:gap-3 sm:p-3" : "items-start gap-3 p-3"} ${value === choice.value ? "border-primary ring-1 ring-primary" : "border-control"}`}
           >
             <input
               type="radio"
@@ -316,7 +316,11 @@ export function ChoiceField<T extends string>({
               className={`size-5 shrink-0 cursor-pointer accent-primary ${columns ? "" : "mt-0.5"}`}
             />
             {choice.picture && (
-              <img src={choice.picture} alt="" className="size-8 shrink-0 rounded-control bg-white p-0.5" />
+              <img
+                src={choice.picture}
+                alt=""
+                className="size-7 shrink-0 rounded-control bg-white p-0.5 sm:size-8"
+              />
             )}
             <span className="min-w-0">
               <span className={columns ? "" : "font-semibold"}>{choice.title}</span>
