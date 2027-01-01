@@ -1,0 +1,89 @@
+# Builds what people install, and tries the installer on every supported system.
+# Used by the checks of every change and by the release, so both test the same thing.
+name: Build and installer
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  freeradius-arm64:
+    name: FreeRADIUS for ARM64 (${{ matrix.image }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - id: name
+        run: echo "name=$(tr ':' '-' <<<'${{ matrix.image }}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: cache
+        with:
+          path: out
+          key: freeradius-${{ steps.name.outputs.name }}-${{ hashFiles('packaging/freeradius/**') }}
+      - name: Build the packages
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: docker run --rm -v "$PWD:/repo:ro" -v "$PWD/out:/out" "${{ matrix.image }}" /repo/packaging/freeradius/build.sh /out
+      - name: Install them on a clean system and log in
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: docker run --rm -v "$PWD:/repo:ro" -v "$PWD/out:/out:ro" "${{ matrix.image }}" /repo/packaging/freeradius/check.sh /out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: files-arm64-${{ steps.name.outputs.name }}
+          path: out/*.tar
+          compression-level: 0
+          retention-days: 7
+
+  bundle:
+    name: Program (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with: { version: "0.14.x" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: packaging/bundle/build.sh
+      - name: Pack
+        run: |
+          mkdir files
+          tar -C out/bundle --owner=0 --group=0 -czf "files/easyradius-$(cat out/bundle/VERSION)-linux-${{ matrix.arch }}.tar.gz" .
+          ls -lh files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: files-${{ matrix.arch }}
+          path: files/
+          compression-level: 0
+          retention-days: 7
+
+  installer:
+    name: Installer (${{ matrix.image }}, ${{ matrix.arch }})
+    needs: [bundle, freeradius-arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: "files-${{ matrix.arch }}*", path: files, merge-multiple: true }
+      - run: tests/installer/container.sh "${{ matrix.image }}" files busy remote fresh firewall again login tamper upgrade broken keep delete
+      - name: A server that already runs FreeRADIUS
+        run: tests/installer/container.sh "${{ matrix.image }}" files old-radius
+      - name: A system that is not supported
+        if: matrix.image == 'ubuntu:24.04' && matrix.arch == 'amd64'
+        run: tests/installer/container.sh ubuntu:22.04 files unsupported

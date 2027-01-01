@@ -1,6 +1,6 @@
 # Version and security check
 
-Checked on 31 December 2026. Repeat at the start of every phase.
+Checked on 31 December 2026 for Phase 0, and again at the start of Phase 1 on the same day: all versions below were still the newest ones. Repeat at the start of every phase.
 
 "Confirmed" means read from the project's own repository, package index or official page. "Reported" means found only in news or third-party pages.
 
@@ -32,7 +32,7 @@ Checked on 31 December 2026. Repeat at the start of every phase.
 | Starlette | Several 2026 problems (file upload, path matching), fixed up to 1.11.2 | Minimum 1.11.2 |
 | Vite | Critical and exploited: CVE-2026-140097, dev server only; fixed in 8.3.7 and others | Minimum 8.4.6; the dev server is never used on a server |
 | React Router | CVE-2026-139995 and -139996, framework mode only; fixed in 8.5.1 | Minimum 8.5.5; we do not use framework mode |
-| Caddy | Several 2026 problems fixed up to 2.11.4. One later report could not be confirmed | Minimum 2.11.9; check again in Phase 1 |
+| Caddy | Several 2026 problems fixed up to 2.11.4, CVE-2026-77281 among them (confirmed in Phase 1 by Debian and GitLab) | Minimum 2.11.9 |
 | Python and npm packages above | No open advisories in PyPI or the npm advisory service on this date | Dependabot, `pip-audit` and `npm audit` in CI |
 
 ## 3 What is out of date or technically wrong in the specification
@@ -60,9 +60,6 @@ The specification itself is not changed. Each item has a decision, collected in 
 
 | Point | Why | When it is settled |
 |---|---|---|
-| Building the ARM64 packages | Phase 0 has no code; only the build instructions were read | Phase 1, first task |
-| Third-party report of a newer Caddy flaw (CVE-2026-77281) | Not found in an official source | Phase 1 version check |
-| Exact end of support of Ubuntu 24.04 and 26.04 | Not read from an official page | Phase 1 version check |
 | Current Samba version and advisories | Only news pages found; Samba is needed only for domain join | Phase 4 version check |
 | Whether Apple's 825-day limit applies to Wi-Fi certificates (F9) | Needs a real iPhone | Phase 4 |
 | How real routers react to each attribute (F12) | Needs the devices | Pilot, and each brand as devices become available |
@@ -71,10 +68,17 @@ The specification itself is not changed. Each item has a decision, collected in 
 | Personal Wi-Fi passwords and internet blocking on real access points | Needs the devices. Vendor pages were read through search only; several are missing or disagree ([architecture 4.4](architecture.md#44-personal-wi-fi-password-and-blocking-internet)) | Phase 5b, each brand as devices become available |
 | Removing a device from FreeRADIUS while it runs | Adding and changing were tested on 3.2.11, removing was not | Phase 2 tests |
 
-Checked and in order: FreeRADIUS 3.2.11 packages contain all five modules the specification names; PostgreSQL 18.7 exists for all four systems on x86-64 and ARM64; Caddy 2.11.9 on both; the official FreeRADIUS Docker image on both.
+Checked and in order: FreeRADIUS 3.2.11 packages contain all five modules the specification names; PostgreSQL 18.7 exists for all four systems on x86-64 and ARM64; Caddy 2.11.9 on both; the official FreeRADIUS Docker image on x86-64 only (corrected in Phase 1).
+
+Settled in Phase 1:
+
+- **FreeRADIUS on ARM64 works.** The unchanged release 3.2.11 was built on real ARM64 machines for Ubuntu 24.04 and 26.04 and Debian 12 and 13, installed on a clean system, and answered right and wrong logins ([build](https://github.com/moalmansor/easyradius/actions/runs/53057701346)).
+- **Caddy 2.11.9 is built with Go 1.27.3**, which has four known problems that can make a program slow (GO-2026-7037, -7038, -7051, -7052, fixed in Go 1.27.5). Two of its libraries have known problems, too (GO-2026-6860 and -7051 in `golang.org/x/net`, GHSA-fpmh-frq8-7rj8 in `klauspost/compress`). Judging by the advisories and our settings, none can be reached through our set-up; the reasons are in [grype.yaml](../packaging/grype.yaml). The next Caddy should bring the newer Go.
+- **Support** for Ubuntu 24.04 ends in May 2029 and for 26.04 in May 2031.
 
 ## 5 Sources
 
+- Phase 1: [Caddy problem at Debian](https://security-tracker.debian.org/tracker/CVE-2026-77281) and [at GitLab](https://advisories.gitlab.com/golang/github.com/caddyserver/caddy/v2/CVE-2026-77281/), [Ubuntu release cycle](https://ubuntu.com/about/release-cycle)
 - Personal Wi-Fi passwords: [Omada](https://support.omadanetworks.com/document/13178/), [Meraki](https://documentation.meraki.com/MR/Encryption_and_Authentication/IPSK_with_RADIUS_Authentication), [Cisco](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/216130-configure-catalyst-9800-wlc-ipsk-with-ci.html), [Fortinet](https://docs.fortinet.com/document/fortigate/7.0.0/new-features/139640/wireless-client-mac-authentication-and-mpsk-returned-through-radius-7-0-2) and [with WPA3](https://docs.fortinet.com/document/fortigate/7.4.0/new-features/488019/support-radius-mac-authentication-for-mpsk-on-wpa3-sae-ssid-7-4-5), [Aruba](https://arubanetworking.hpe.com/techdocs/central/2.5.8/content/nms/access-points/cfg/security/wpa2_mpsk.htm), [Aruba Instant On answer](https://community.instant-on.hpe.com/discussion/allow-for-mpsk?hlmlt=VT), [Ruckus](https://docs.ruckuswireless.com/smartzone/5.1/sz100-vsze-administrator-guide/GUID-AE5C6FB9-1FD3-45E5-887B-E5AB37E0CFD8.html), [MikroTik, older driver](https://wiki.mikrotik.com/Manual:Interface/Wireless) and [newer driver](https://manual.mikrotik.com/docs/wireless/wifi/configuring-ppsk), [UniFi](https://help.ui.com/hc/en-us/articles/29887064407319-Using-PPSK-RADIUS-for-Multiple-VLANs-On-an-SSID-in-UniFi-Network) and [community project](https://github.com/MisterErwin/UniFiPPSK), [OpenWrt](https://git.openwrt.org/98d91e4d5ee1bdc13764b14eb6d2784dfb2cac3c), [Huawei](https://support.huawei.com/enterprise/en/doc/EDOC1100064351/a76e396e/ppsk-user), [Ruijie](https://cloud-japan.ruijienetworks.com/wiki2/article/54), [Cambium](https://community.cambiumnetworks.com/t/cnpilot-e-series-system-release-4-2-2-is-available/82281)
 - `rlm_dpsk` warning: [FreeRADIUS 3.2.11 configuration file](https://github.com/FreeRADIUS/freeradius-server/blob/release_3_2_11/raddb/mods-available/dpsk)
 - Router logins: [MikroTik manual](https://manual.mikrotik.com/docs/authentication-authorization-accounting/radius)

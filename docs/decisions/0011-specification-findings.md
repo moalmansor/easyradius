@@ -1,6 +1,6 @@
 # 0011 Findings about the specification
 
-Status: **proposed; approved when the owner merges the Phase 0 pull request**
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Section 7 asks to report anything that is out of date or technically wrong. The full list is in [version-check, section 3](../version-check.md#3-what-is-out-of-date-or-technically-wrong-in-the-specification).
 

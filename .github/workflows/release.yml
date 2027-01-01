@@ -1,0 +1,89 @@
+# Publishes a version: push a tag like v0.1.0 on main. Needs the secret RELEASE_SIGNING_KEY (packaging/release/new-key.sh).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    name: The tag fits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - env:
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag must be v$version"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tag must be on main"; exit 1; }
+          [ -s "docs/releases/$GITHUB_REF_NAME.md" ] || { echo "::error::docs/releases/$GITHUB_REF_NAME.md is missing"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::The secret RELEASE_SIGNING_KEY is missing"; exit 1; }
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  images:
+    name: Docker images (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions: { contents: read, packages: write }
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: "files-${{ matrix.arch }}*", path: files, merge-multiple: true }
+      - run: |
+          mkdir -p out/bundle && tar -C out/bundle -xzf files/easyradius-*.tar.gz
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            mkdir out/debs && tar -C out/debs -xf files/freeradius-*-noble-arm64.tar
+            docker build -t freeradius-arm64 -f packaging/docker/freeradius-arm64.Dockerfile out/debs
+            export RADIUS_BASE=freeradius-arm64
+          fi
+          packaging/docker/build.sh "${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          for image in easyradius easyradius-radius easyradius-proxy; do
+            docker push -q "ghcr.io/$GITHUB_REPOSITORY_OWNER/$image:${GITHUB_REF_NAME#v}-${{ matrix.arch }}"
+          done
+
+  publish:
+    name: Sign and publish
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write, packages: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: "files-*", path: files, merge-multiple: true }
+      - name: Sign
+        env:
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          (umask 077 && printf '%s\n' "$KEY" > "$RUNNER_TEMP/release.key")
+          packaging/release/sign.sh files "$RUNNER_TEMP/release.key"
+          rm "$RUNNER_TEMP/release.key"
+          ls -l files
+      - name: One image name for both processors
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          for image in easyradius easyradius-radius easyradius-proxy; do
+            name=ghcr.io/$GITHUB_REPOSITORY_OWNER/$image version=${GITHUB_REF_NAME#v}
+            docker buildx imagetools create -t "$name:$version" -t "$name:latest" "$name:$version-amd64" "$name:$version-arm64"
+          done
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "EasyRADIUS ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

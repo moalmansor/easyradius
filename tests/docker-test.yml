@@ -1,0 +1,10 @@
+# Only for the tests. Some of GitHub's machines use port 443 themselves, so the web server gets an address of its own
+# in Docker's network (with the real ports 80 and 443), and the ports of the machine are two free ones.
+services:
+  proxy:
+    ports: !override
+      - "127.0.0.1:18080:80"
+      - "127.0.0.1:18443:443"
+    networks:
+      inside:
+        ipv4_address: 10.213.77.200

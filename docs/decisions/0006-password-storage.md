@@ -1,6 +1,6 @@
 # 0006 Password storage
 
-Status: proposed (Phase 0). **Needs the owner's attention: finding F3.**
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** PEAP needs the NT hash. CHAP needs a readable password. The specification asks for CHAP and forbids plaintext passwords.
 

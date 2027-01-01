@@ -1,6 +1,6 @@
 # 0009 Guest pages are plain server-rendered HTML
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Phones open the guest page in a small "Sign in to network" window with limited features and often without storage.
 

@@ -1,0 +1,8 @@
+# This server itself. It signs in with its own account to prove that logins work.
+client easyradius_self {
+	ipaddr = {{ self_network }}
+	secret = {{ system.secret | q }}
+	shortname = easyradius-self
+	require_message_authenticator = yes
+	limit_proxy_state = yes
+}

@@ -1,6 +1,6 @@
 # 0005 How allowances are counted
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Plans reset on a chosen day and time in the organization's time zone. `rlm_sqlcounter` uses the server's time zone and accepts days 1 to 28 only. Its usual query also counts a whole session in the period in which it started or ended.
 

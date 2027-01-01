@@ -1,8 +1,8 @@
 # Glossary of plain words
 
-The single list of words for screens, help, emails, guides and error messages, in both languages. In Phase 1 it becomes `glossary/glossary.yaml`, and CI fails when a word from "Never on main screens" appears outside an Advanced section.
+The single list of words for screens, help, emails, guides and error messages, in both languages. The code uses [glossary.yaml](../../glossary/glossary.yaml), and CI fails when a word from "Never on main screens" appears outside an Advanced section.
 
-A native Arabic speaker should review the Arabic column before Phase 1 ends.
+A native Arabic speaker should review the Arabic column before Phase 2 ends.
 
 ## 1 Things
 

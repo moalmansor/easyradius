@@ -1,6 +1,6 @@
 # 0013 DNS filtering profile per plan comes later
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Section 5 of the specification describes a DNS filtering profile per plan as "optional later". No phase contains it.
 

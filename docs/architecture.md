@@ -1,6 +1,6 @@
 # EasyRADIUS architecture
 
-Status: Phase 0 proposal, waiting for the owner's approval. The contract is [specification.md](specification.md).
+Status: approved by the owner with the Phase 0 merge (31 December 2026). The contract is [specification.md](specification.md).
 Section numbers are stable: [requirements-checklist.md](requirements-checklist.md) points to them (for example "A3.5").
 
 Contents: [1 Overview](#1-overview) · [2 Installation](#2-installation-and-life-cycle) · [3 FreeRADIUS](#3-how-the-app-drives-freeradius) · [4 Brands](#4-brand-definition-format) · [5 Data model](#5-data-model-erd) · [6 API](#6-api-outline) · [7 Security](#7-security-architecture) · [8 Application features](#8-application-features) · [9 Performance](#9-performance) · [10 Tests](#10-test-strategy)
@@ -114,7 +114,8 @@ easyradius/
 │   └── tests/                    Vitest and Playwright
 ├── glossary/glossary.yaml        single glossary: term, English, Arabic, forbidden words
 ├── brands/<key>/                 brand.yaml, guide.en.md, guide.ar.md, logo.svg, images/
-├── packaging/                    systemd units, Caddy, firewall, Dockerfiles
+├── packaging/                    systemd units, Dockerfiles, FreeRADIUS for ARM64, bundle, release signing
+├── tools/                        small checks for documents and licenses
 ├── tests/{radius-e2e,installer,load}/
 ├── docs/
 └── .github/workflows/
@@ -150,7 +151,7 @@ Every check prints a plain sentence and, on a problem, what to do.
 - Every step prints clear progress ("Step 3 of 8: Setting up the database…"). Full log file in `/var/log/easyradius/install.log`; secrets are never written to it.
 - On failure it says which step failed, why in plain words, how to fix it, and that the same command can be run again. An unsupported system gets a clear message with the list of supported ones.
 - All secrets and passwords are generated randomly on the server. There are no default credentials anywhere, not even for the first admin.
-- Every step records completion in `/var/lib/easyradius/install-state.json` and checks the real state first, so a second run continues or repairs (idempotent).
+- Every step records completion in `/var/lib/easyradius/install-state` and checks the real state first, so a second run continues or repairs (idempotent).
 - Without a keyboard (`curl … | sudo bash`) questions are read from `/dev/tty`; `--yes` accepts the safe answers for automation.
 - The end shows `Open https://<server-ip> in your browser to start setup` and a one-time setup code. The code stops a stranger from claiming a new cloud server before its owner opens the page.
 - Offers automatic operating-system security updates (`unattended-upgrades`).
@@ -159,7 +160,7 @@ Every check prints a plain sentence and, on a problem, what to do.
 
 - `--upgrade`: encrypted backup, download and signature check, install next to the old version in `/opt/easyradius/releases/<version>`, database migration, configuration test, switch, health check. If the health check fails, the old version and the backup are restored.
 - `--uninstall`: says exactly what will be removed, offers a final backup, asks separately before deleting data, and restores a FreeRADIUS configuration that was there before.
-- The installer takes the latest GitHub release; checksums are signed, and the public key is inside `install.sh`.
+- The installer takes the latest GitHub release; checksums are signed, and the public key is inside `install.sh` ([ADR 0024](decisions/0024-signed-releases.md)).
 
 ### 2.4 Command-line helper
 
@@ -167,7 +168,7 @@ Every check prints a plain sentence and, on a problem, what to do.
 
 ### 2.5 Firewall without locking anyone out
 
-The installer reads the SSH daemon's real ports (`sshd -T`), the port of the current SSH connection and every listening remote-access port (RDP, VNC, Cockpit, Webmin, VPN). It adds allow rules for them **before** turning the firewall on, then confirms that the rules are active. A timer turns the firewall off again after 60 seconds unless the installer confirms that it is still connected. If another firewall is active (`firewalld`, own `nftables` rules), it adds rules there and never replaces it.
+The installer reads the SSH daemon's real ports (`sshd -T`), the port of the current SSH connection and every listening remote-access port (RDP, VNC, Cockpit, Webmin, VPN). It adds allow rules for them **before** turning the firewall on, then confirms that the rules are active. A timer turns the firewall off again after 60 seconds unless the installer confirms that it is still connected. If `firewalld` or `ufw` is active already, it only adds its own ports. If the server has its own `nftables` or `iptables` rules, it changes nothing and says which ports to open ([ADR 0023](decisions/0023-phase-1-details.md)).
 
 ### 2.6 Package sources
 
@@ -175,7 +176,7 @@ The installer reads the SSH daemon's real ports (`sshd -T`), the port of the cur
 |---|---|
 | FreeRADIUS on x86-64 | InkBridge Networks 3.2 repository, pinned above the distribution's packages |
 | FreeRADIUS on ARM64 | Our release: built from the official release tag, checksum verified, because InkBridge has no ARM64 packages ([ADR 0012](decisions/0012-arm64-packages.md)) |
-| PostgreSQL 18 | Ubuntu 26.04: own archive. Others: PostgreSQL's repository (PGDG) |
+| PostgreSQL 18 | PostgreSQL's repository (PGDG) on every system |
 | Caddy | Official Caddy repository |
 | Python 3.14 | Bundled in the release, the same on every system ([ADR 0003](decisions/0003-stack.md)) |
 | Samba/winbind | The distribution, installed only when joining a domain |
@@ -202,7 +203,7 @@ A restart does not disconnect anyone: sessions live in the access points. Login 
 
 ### 3.2 Generated files
 
-Everything is written from templates into `/etc/easyradius/radius/<version>/`; `/etc/freeradius` points to the active version. Each file begins with `# managed by EasyRADIUS - do not edit; changes are lost`.
+Everything is written from templates into `/etc/easyradius/radius/<version>/`; FreeRADIUS is started with the folder `active`, which points to the version in use. `/etc/freeradius` is never touched ([ADR 0023](decisions/0023-phase-1-details.md)). Each file begins with `# managed by EasyRADIUS - do not edit; changes are lost`.
 
 | File | Content |
 |---|---|
@@ -850,6 +851,7 @@ People who use the dashboard. tenant_id is NULL only for the installation owner 
 | `password_hash` | text | yes |  |  |
 | `totp_secret_enc` | bytea | yes |  |  |
 | `totp_enabled_at` | timestamptz | yes |  |  |
+| `totp_last_step` | bigint | yes |  |  |
 | `sso_provider` | text | yes |  |  |
 | `sso_subject` | text | yes |  |  |
 | `language` | text |  | `'en'` |  |
@@ -3556,9 +3558,9 @@ The load test in Phase 7 uses 10,000 users, 300 logins and 100 usage reports per
 | **RADIUS end-to-end** | FreeRADIUS and PostgreSQL containers, `radclient`/`radtest`, `eapol_test` | See below |
 | Frontend | Vitest, Testing Library, axe | Components and accessibility |
 | Browser | Playwright: Chromium, Firefox, WebKit; desktop and phone; **English and Arabic** | Wizard, all main pages, guest page; screenshots light and dark as artifacts |
-| Installer | Containers with systemd, and VMs for the firewall | Ubuntu 24.04, 26.04, Debian 12, 13 on x86-64 and ARM64: fresh, twice, upgrade, uninstall, SSH still open, port conflict |
+| Installer | Containers with systemd and their own firewall | Ubuntu 24.04, 26.04, Debian 12, 13 on x86-64 and ARM64: fresh, twice, upgrade, uninstall, SSH still open, port conflict |
 | Load | k6 for the web, `radperf`/`radclient -p` for RADIUS | Section 9 |
-| Security | Ruff security rules, CodeQL, Dependabot, secret scanning, `pip-audit`, `npm audit`, Trivy | Every pull request |
+| Security | Ruff security rules, CodeQL, Dependabot, secret scanning, `pip-audit`, `npm audit`, Semgrep, Gitleaks, Grype | Every pull request |
 | Words | Custom check | Missing translations, forbidden words, settings without help |
 
 **RADIUS end-to-end cases**, added in the phase that builds the feature:

@@ -1,0 +1,60 @@
+prefix = /usr
+exec_prefix = /usr
+sysconfdir = /etc
+localstatedir = /var
+sbindir = ${exec_prefix}/sbin
+logdir = /var/log/freeradius
+radacctdir = ${logdir}/radacct
+name = freeradius
+run_dir = /run/freeradius
+db_dir = ${run_dir}
+libdir = /usr/lib/freeradius
+pidfile = ${run_dir}/${name}.pid
+
+max_request_time = 30
+cleanup_delay = 5
+max_requests = 16384
+hostname_lookups = no
+
+log {
+	destination = files
+	file = ${logdir}/radius.log
+	suppress_secrets = yes
+	stripped_names = yes
+	auth = no
+	auth_badpass = no
+	auth_goodpass = no
+}
+
+security {
+	allow_core_dumps = no
+	max_attributes = 200
+	reject_delay = 1
+	status_server = yes
+	require_message_authenticator = yes
+	limit_proxy_state = yes
+	allow_vulnerable_openssl = no
+}
+
+proxy_requests = no
+
+thread pool {
+	start_servers = 5
+	max_servers = 32
+	min_spare_servers = 3
+	max_spare_servers = 10
+	max_requests_per_server = 0
+	auto_limit_acct = no
+}
+
+$INCLUDE clients.conf
+
+modules {
+	$INCLUDE mods-enabled/
+}
+
+instantiate {
+	sql
+}
+
+$INCLUDE sites-enabled/

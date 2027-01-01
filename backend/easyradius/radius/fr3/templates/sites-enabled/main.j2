@@ -1,0 +1,36 @@
+server main {
+	listen {
+		type = auth
+		ipaddr = *
+		port = 1812
+	}
+{% if ipv6 %}
+	listen {
+		type = auth
+		ipv6addr = ::
+		port = 1812
+	}
+{% endif %}
+
+	authorize {
+		if (&Client-Shortname != "easyradius-self" || !&User-Password) {
+			reject
+		}
+		update control {
+			&PBKDF2-Password := "%{sql:SELECT radius.system_login('%{User-Name}')}"
+		}
+		if (&control:PBKDF2-Password == "") {
+			reject
+		}
+		# rlm_pap checks this kind of hash, but does not choose itself for it (seen with 3.2.11).
+		update control {
+			&Auth-Type := PAP
+		}
+	}
+
+	authenticate {
+		Auth-Type PAP {
+			pap
+		}
+	}
+}

@@ -1,0 +1,505 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "details": "Details",
+    "tryAgain": "Try again",
+    "whatIsThis": "What is this? {{label}}",
+    "copy": "Copy",
+    "copied": "Copied",
+    "close": "Close",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "language": "Language",
+    "pageHelp": "Help for this page",
+    "skip": "Go to the content",
+    "cannotOpen": "This page can't open right now",
+    "notYours": "You can't open this page",
+    "notYoursText": "Your role does not include it. A super admin can change your role.",
+    "noPage": "This page does not exist",
+    "noPageText": "Choose a page from the menu.",
+    "openHome": "Open the home page",
+    "save": "Save",
+    "saved": "Saved",
+    "edit": "Edit",
+    "done": "Done",
+    "advanced": "Advanced options",
+    "advancedChanged": "Something in here is not at its usual value.",
+    "path": "Where you are",
+    "chooseFile": "Choose a file",
+    "noFile": "No file chosen yet",
+    "search": "Search",
+    "more": "Show more",
+    "yes": "yes",
+    "no": "no"
+  },
+  "menu": {
+    "title": "Main menu",
+    "home": "Home",
+    "settings": "Settings",
+    "account": "My account",
+    "signOut": "Sign out"
+  },
+  "errors": {
+    "offline": {
+      "title": "We can't reach the server.",
+      "fix": "Check your internet or Wi-Fi connection, then try again."
+    },
+    "down": {
+      "title": "The server is not answering properly.",
+      "fix": "Wait one minute and try again. If it stays like this, restart the server."
+    },
+    "unknown": {
+      "title": "Something went wrong on this page.",
+      "fix": "Reload the page and try again."
+    }
+  },
+  "field": {
+    "email": "Email",
+    "password": "Password",
+    "newPassword": "New password",
+    "currentPassword": "Current password",
+    "code": "6-digit code",
+    "recoveryCode": "Recovery code",
+    "setupCode": "Setup code",
+    "yourName": "Your name",
+    "name": "Name",
+    "role": "Role",
+    "language": "Language",
+    "theme": "Colors",
+    "organizationName": "Name of your organization",
+    "timeZone": "Time zone",
+    "defaultLanguage": "Usual language",
+    "digits": "Digits in Arabic pages",
+    "requireTwoFactor": "Everyone must use two-factor sign-in",
+    "idleMinutes": "Sign out after this many minutes without activity",
+    "totalHours": "Sign in again after this many hours",
+    "smtpHost": "Email server",
+    "smtpUser": "User name",
+    "smtpPassword": "Password of the mailbox",
+    "fromAddress": "Sender address",
+    "fromName": "Sender name",
+    "smtpSecurity": "Protection of the connection",
+    "smtpPort": "Port",
+    "testTo": "Send the test to",
+    "webName": "Web address of this server",
+    "letsEncryptEmail": "Email for warnings",
+    "search": "Search by name",
+    "action": "Kind of change",
+    "period": "Time"
+  },
+  "password": {
+    "show": "Show the password",
+    "hide": "Hide the password",
+    "rule": "At least 12 characters. Three or four random words work well.",
+    "level0": "Too short: use at least 12 characters",
+    "level1": "Weak: add another word",
+    "level2": "Fair: one more word is better",
+    "level3": "Good",
+    "level4": "Strong",
+    "yours": "Your password",
+    "againTitle": "Is it you?",
+    "againText": "This is an important change, so please type your password again."
+  },
+  "signIn": {
+    "title": "Sign in",
+    "text": "For the people who manage this Wi-Fi.",
+    "button": "Sign in",
+    "forgot": "Forgot password?",
+    "back": "Back to sign in"
+  },
+  "second": {
+    "title": "Second step",
+    "text": "Open your code app and type the code for EasyRADIUS.",
+    "recoveryText": "Type one of the codes you saved. Each code works once.",
+    "useRecovery": "I don't have my phone",
+    "useApp": "Use the code app",
+    "back": "Start again"
+  },
+  "setup": {
+    "title": "Welcome to EasyRADIUS",
+    "text": "Create the first admin. This takes one minute.",
+    "button": "Create my account",
+    "lostCode": "The installer showed this code at the end. Lost it? Run this on the server:"
+  },
+  "forgot": {
+    "title": "Forgot your password?",
+    "text": "We will send you a link to choose a new one.",
+    "button": "Send the link",
+    "sent": "Check your email",
+    "sentText": "If this address belongs to an admin, a link is on its way. It works for 30 minutes. Look in the spam folder, too.",
+    "noEmail": "No email arrives? Run this on the server:"
+  },
+  "newPassword": {
+    "title": "Choose a new password",
+    "text": "You will be signed out on all devices.",
+    "welcome": "Welcome, {{name}}",
+    "welcomeText": "Choose a password, then sign in.",
+    "button": "Save the password",
+    "done": "Your password is saved. Sign in with it now.",
+    "badLink": "This link does not work any more",
+    "askAgain": "Ask for a new link"
+  },
+  "home": {
+    "morning": "Good morning, {{name}}",
+    "day": "Good afternoon, {{name}}",
+    "evening": "Good evening, {{name}}",
+    "status": {
+      "ok": "Everything is working.",
+      "warning": "Everything works, but something needs your attention.",
+      "problem": "There is a problem. See below how to fix it.",
+      "unknown": "We are still checking this server."
+    },
+    "health": "System health",
+    "checked": "Last checked: {{when}}. This list refreshes by itself.",
+    "notChecked": "The first check runs within one minute after the start.",
+    "protect": "Protect this dashboard",
+    "twoFactorOn": "Two-factor sign-in is on for you.",
+    "twoFactorOff": "Two-factor sign-in is off. Turn it on, so that a stolen password is not enough.",
+    "addAdmin": "Add a second admin in case you lose access"
+  },
+  "health": {
+    "unknown": "We could not check this.",
+    "logins": {
+      "name": "Login service",
+      "ok": "A test login worked.",
+      "no_answer": "It does not answer, so nobody can connect. Restart the server. If that does not help, run “sudo easyradius status” on it.",
+      "refused": "It answers but refused a correct test login. Run “sudo easyradius config apply” on the server."
+    },
+    "services": {
+      "name": "Background services",
+      "ok": "All are running.",
+      "problem": "Stopped: {{names}}. Restart the server.",
+      "unknown": "We can't see them from here."
+    },
+    "database": {
+      "name": "Database",
+      "ok": "Working. It uses {{size}}.",
+      "problem": "Version {{version}} has a known security hole. Update the server."
+    },
+    "web_certificate": {
+      "name": "Web page certificate",
+      "ok": "Valid until {{until}}.",
+      "warning": "Ends on {{until}}. Open Settings, then Web page certificate.",
+      "problem": "It ended on {{until}}. Open Settings, then Web page certificate.",
+      "no_answer": "The web page does not show a certificate. Restart the server."
+    },
+    "disk": {
+      "name": "Disk",
+      "ok": "{{percent}}% used, {{free}} free.",
+      "warning": "{{percent}}% used. Only {{free}} is free. Delete files you don't need or add space.",
+      "problem": "Almost full: only {{free}} is free. Free some space now, or logins will stop."
+    },
+    "clock": {
+      "name": "Clock",
+      "ok": "Set by the internet.",
+      "warning": "Not set by the internet. Allowed hours and codes could fail. Run “sudo timedatectl set-ntp true” on the server.",
+      "unknown": "Set by the computer this runs on."
+    },
+    "freeradius_version": {
+      "name": "Version of the login service",
+      "ok": "Version {{version}}, no update needed for safety.",
+      "problem": "Version {{version}} has a known security hole. Update the server."
+    }
+  },
+  "settings": {
+    "text": "Most people never need to change these.",
+    "organization": {
+      "title": "Organization and language",
+      "text": "Name, time zone, language and digits"
+    },
+    "admins": {
+      "title": "Admins",
+      "text": "Who can use this dashboard"
+    },
+    "security": {
+      "title": "Sign-in rules for admins",
+      "text": "Two-factor sign-in and automatic sign-out"
+    },
+    "web-certificate": {
+      "title": "Web page certificate",
+      "text": "Makes the lock appear in the browser"
+    },
+    "email": {
+      "title": "Email",
+      "text": "For password links and messages, with a test button"
+    },
+    "audit-log": {
+      "title": "Who changed what",
+      "text": "Every admin action"
+    }
+  },
+  "organization": {
+    "otherZone": "This computer uses another time zone.",
+    "useZone": "Use {{zone}}",
+    "western": "123",
+    "arabic": "١٢٣",
+    "example": "Dates will look like this: {{example}}"
+  },
+  "security": {
+    "twoFactorHint": "Admins without it set it up at their next sign-in.",
+    "yourselfFirst": "Turn on two-factor sign-in for yourself first, in My account."
+  },
+  "email": {
+    "server": "Your email server",
+    "passwordKept": "A password is saved. Leave this empty to keep it.",
+    "starttls": "Protected (STARTTLS, usual)",
+    "tls": "Protected from the start (TLS)",
+    "none": "Not protected",
+    "noneWarning": "Less safe: passwords and messages can be read on the way. Use it only inside your own network.",
+    "test": "Test",
+    "testSent": "The test email was sent. Check the inbox.",
+    "sendTest": "Send a test email",
+    "lastOk": "The last test worked ({{when}}).",
+    "lastBad": "The last test failed ({{when}}).",
+    "neverTested": "Not tested yet",
+    "saveFirst": "Save your email server first. Then you can send a test from here."
+  },
+  "certificate": {
+    "now": "In use now",
+    "change": "Change the certificate",
+    "button": "Use this certificate",
+    "done": "The new certificate is in use.",
+    "working": "Testing the new certificate. This can take up to two minutes. If it fails, the old one stays.",
+    "lets_encrypt": {
+      "title": "Free certificate (Let's Encrypt)",
+      "text": "No browser warning, and it renews itself. Best for servers on the internet.",
+      "state": "Trusted by browsers. Renews itself."
+    },
+    "upload": {
+      "title": "My own certificate",
+      "text": "You have files from your company or a certificate seller.",
+      "state": "Your own certificate. Replace it before it ends."
+    },
+    "self_signed": {
+      "title": "Made by this server",
+      "text": "Works without internet, but browsers show a warning first.",
+      "state": "The connection is protected, but browsers show a warning."
+    },
+    "until": "Valid until",
+    "names": "Valid for",
+    "fingerprint": "Fingerprint",
+    "noAnswer": "We could not read the certificate. Restart the server.",
+    "needs": "Before you start",
+    "needsText": "The name must point to this server, and ports 80 and 443 must be open from the internet.",
+    "certificateFile": "Certificate file",
+    "keyFile": "Private key file"
+  },
+  "role": {
+    "super_admin": {
+      "name": "Super admin",
+      "text": "Can do everything, including settings and other admins."
+    },
+    "admin": {
+      "name": "Admin",
+      "text": "Sees the state of the server and the record of changes, but not the settings."
+    },
+    "helpdesk": {
+      "name": "Help desk",
+      "text": "Sees the state of the server."
+    },
+    "read_only": {
+      "name": "View only",
+      "text": "Can look, but not change anything."
+    }
+  },
+  "admins": {
+    "add": "Add an admin",
+    "addText": "They choose their own password with a link.",
+    "create": "Create the link",
+    "edit": "Edit admin",
+    "onlyYou": "You are the only admin. Add a second one, in case you lose your password or phone.",
+    "you": "you",
+    "stateActive": "Active",
+    "stateDisabled": "Disabled",
+    "stateWaiting": "Invited, has not chosen a password yet",
+    "twoFactorOn": "Two-factor on",
+    "twoFactorOff": "Two-factor off",
+    "lastLogin": "Last sign-in: {{when}}",
+    "neverLoggedIn": "Never signed in",
+    "newInvite": "New invitation link",
+    "newPassword": "New password link",
+    "enable": "Enable",
+    "deleted": "Admin deleted",
+    "linkTitle": "Send this link",
+    "linkSent": "We also sent the link by email to {{name}}.",
+    "linkNotSent": "Email is not set up, so please give this link to {{name}} yourself.",
+    "link": "Link",
+    "linkText": "The link works once and is shown only now. An invitation is valid for 3 days, a password link for 30 minutes.",
+    "resetTwoFactor": {
+      "title": "Turn off two-factor for {{name}}?",
+      "text": "Do this only if they lost their phone. They will be signed out and can then sign in with the password alone.",
+      "button": "Turn off two-factor"
+    },
+    "disable": {
+      "title": "Disable {{name}}?",
+      "text": "They are signed out right away and can't sign in. You can enable the account again at any time.",
+      "button": "Disable"
+    },
+    "delete": {
+      "title": "Delete {{name}}?",
+      "text": "The account is removed for good. The record of their changes stays.",
+      "button": "Delete"
+    }
+  },
+  "account": {
+    "text": "Your name, password and sign-in",
+    "profile": "About you",
+    "password": "Password",
+    "changePassword": "Change password",
+    "passwordChanged": "Your password is changed.",
+    "othersSignedOut": "Your other devices will be signed out.",
+    "theme": {
+      "system": "Same as this device",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "sessions": "Where you are signed in",
+    "unknownBrowser": "Unknown browser",
+    "thisDevice": "this device, now",
+    "endSession": "Sign out there",
+    "endTitle": "Sign out on that device?",
+    "endText": "Whoever uses it has to sign in again. If you don't know the device, change your password, too.",
+    "sessionEnded": "That device is signed out.",
+    "twoFactor": {
+      "title": "Two-factor sign-in",
+      "firstTitle": "Protect your account first",
+      "firstText": "Your organization asks every admin to use two-factor sign-in. It takes two minutes.",
+      "text": "After your password, you type a code from an app on your phone. A stolen password is then not enough.",
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn on two-factor sign-in",
+      "turnOff": "Turn off two-factor sign-in",
+      "step1": "Install a code app on your phone, for example Google Authenticator or Microsoft Authenticator.",
+      "step2": "In the app, add an account and scan this picture.",
+      "step3": "Type the 6-digit code that the app shows.",
+      "qr": "QR code for your code app",
+      "byHand": "Can't scan? Type this key into the app",
+      "nowOn": "Two-factor sign-in is on.",
+      "nowOff": "Two-factor sign-in is off.",
+      "offTitle": "Turn off two-factor sign-in?",
+      "offText": "After this, your password alone is enough to sign in. Your recovery codes stop working."
+    },
+    "recovery": {
+      "title": "Save these recovery codes now",
+      "text": "They are shown only once. If you lose your phone, each code lets you sign in one time. Keep them away from your phone.",
+      "download": "Download the codes",
+      "done": "I have saved them"
+    }
+  },
+  "audit": {
+    "all": "Everything",
+    "download": "Download",
+    "empty": "empty",
+    "became": "→ now:",
+    "server": "On the server itself",
+    "nothingFound": "Nothing found",
+    "nothingFoundText": "Choose a longer time or search for another name.",
+    "nothingYet": "Nothing here yet",
+    "nothingYetText": "Every change that an admin makes will appear here, with the time and the name.",
+    "days": {
+      "1": "Last 24 hours",
+      "7": "Last 7 days",
+      "30": "Last 30 days",
+      "365": "Last year",
+      "all": "Any time"
+    },
+    "group": {
+      "login": "Sign-ins",
+      "admin": "Admins",
+      "password": "Passwords",
+      "two_factor": "Two-factor sign-in",
+      "settings": "Settings",
+      "web_certificate": "Web page certificate"
+    },
+    "action": {
+      "login": {
+        "ok": "Signed in",
+        "failed": "Sign-in failed"
+      },
+      "admin": {
+        "created": "Admin added",
+        "changed": "Admin changed",
+        "deleted": "Admin deleted",
+        "link_made": "Link created for an admin",
+        "unlocked": "Admin unlocked"
+      },
+      "password": {
+        "changed": "Password changed",
+        "reset_requested": "Password link requested"
+      },
+      "two_factor": {
+        "on": "Two-factor turned on",
+        "off": "Two-factor turned off"
+      },
+      "settings": {
+        "changed": "Settings changed"
+      },
+      "web_certificate": {
+        "changed": "Web page certificate changed"
+      },
+      "session": {
+        "ended": "Signed out on another device"
+      },
+      "setup": {
+        "claimed": "First admin created"
+      },
+      "backup": {
+        "restored": "Backup restored"
+      },
+      "config": {
+        "rollback": "Went back to an earlier configuration"
+      }
+    },
+    "place": {
+      "organization": "Organization and language",
+      "security": "Sign-in rules for admins",
+      "email": "Email",
+      "web": "Web page certificate"
+    },
+    "value": {
+      "super_admin": "Super admin",
+      "admin": "Admin",
+      "helpdesk": "Help desk",
+      "read_only": "View only",
+      "en": "English",
+      "ar": "العربية",
+      "self_signed": "Made by this server",
+      "upload": "Own certificate",
+      "lets_encrypt": "Let's Encrypt",
+      "disabled": "the account is disabled",
+      "password": "wrong password",
+      "second_step": "wrong code",
+      "password_again": "wrong password when asked again",
+      "system": "same as the device",
+      "light": "light",
+      "dark": "dark",
+      "western": "123",
+      "arabic": "١٢٣"
+    },
+    "field": {
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "role_key": "Role",
+      "disabled": "Disabled",
+      "language": "Language",
+      "theme": "Colors",
+      "advanced_mode": "Advanced options open",
+      "reason": "Reason",
+      "time_zone": "Time zone",
+      "default_language": "Usual language",
+      "digits": "Digits",
+      "require_two_factor": "Two-factor for everyone",
+      "idle_minutes": "Minutes without activity",
+      "total_hours": "Hours until the next sign-in",
+      "host": "Email server",
+      "port": "Port",
+      "security": "Protection",
+      "username": "User name",
+      "password": "Password",
+      "from_address": "Sender address",
+      "from_name": "Sender name",
+      "mode": "Kind"
+    }
+  }
+}

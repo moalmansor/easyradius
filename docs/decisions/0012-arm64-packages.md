@@ -1,6 +1,6 @@
 # 0012 FreeRADIUS on ARM64
 
-Status: **proposed; approved when the owner merges the Phase 0 pull request**
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** The specification asks for ARM64 and for the official InkBridge Networks packages. Their repository has FreeRADIUS 3.2.11 for Ubuntu 24.04 and 26.04 and Debian 12 and 13, but only for x86-64 (checked on 31 December 2026: its index lists `all amd64`). PostgreSQL, Caddy and the official FreeRADIUS Docker image do have ARM64.
 

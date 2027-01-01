@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Design tokens: docs/design/design-system.md. Contrast is checked in src/lib/contrast.test.ts. */
+:root {
+  --background: #f7f8f8;
+  --surface: #ffffff;
+  --text: #17211f;
+  --muted: #53625f;
+  --border: #d8dedc;
+  --control: #7a8986;
+  --primary: #0f766e;
+  --on-primary: #ffffff;
+  --success: #17703a;
+  --warning: #8a4b00;
+  --danger: #b42318;
+  --info: #1d5fa8;
+  --on-danger: #ffffff;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --background: #0f1615;
+  --surface: #182220;
+  --text: #eaf0ee;
+  --muted: #a3b3af;
+  --border: #2c3936;
+  --control: #73847f;
+  --primary: #4fd1c1;
+  --on-primary: #06201d;
+  --success: #6bd58f;
+  --warning: #f2b45c;
+  --danger: #ff9a8f;
+  --info: #8dbdf5;
+  --on-danger: #2a0906;
+  color-scheme: dark;
+}
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-control: var(--control);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-on-danger: var(--on-danger);
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.625;
+    background: var(--background);
+    color: var(--text);
+    -webkit-text-size-adjust: 100%;
+  }
+  html:lang(ar) {
+    line-height: 1.7;
+  }
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+/* Grey shapes appear only when loading takes longer than a moment. */
+.loading-late {
+  animation: appear 0s linear 300ms both;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}

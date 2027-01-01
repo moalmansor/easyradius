@@ -1,6 +1,6 @@
 # 0008 Second server: replication with a deliberate take-over
 
-Status: proposed (Phase 0)
+Status: accepted (Phase 0 merged on 31 December 2026)
 
 **Context.** Optional high availability with database replication, for people without database knowledge.
 

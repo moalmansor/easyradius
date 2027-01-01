@@ -1,0 +1,197 @@
+name: Checks
+on:
+  push:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONUNBUFFERED: "1"
+jobs:
+  # A pull request from this repository is tested by its push already. Only those from forks need a second way.
+  start:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "Starting the checks"
+
+  code:
+    name: Code style and types
+    needs: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with: { version: "0.14.x" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: uv sync --locked
+        working-directory: backend
+      - run: uv run ruff check . && uv run ruff format --check . && uv run mypy
+        working-directory: backend
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run lint && npx tsc --noEmit
+        working-directory: frontend
+      - run: shellcheck -S warning install.sh packaging/*.sh packaging/*/*.sh tests/*/*.sh
+      - run: python3 tools/check-docs.py
+
+  backend:
+    name: Backend and API tests
+    needs: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:18.7
+        env: { POSTGRES_PASSWORD: super }
+        ports: ["55432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with: { version: "0.14.x" }
+      - name: Database tools of the same version
+        run: |
+          sudo install -d /etc/apt/keyrings
+          sudo curl -fsSL -o /etc/apt/keyrings/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/etc/apt/keyrings/pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-18
+      - run: uv run --locked pytest --durations=5
+        working-directory: backend
+
+  frontend:
+    name: Web page tests
+    needs: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --no-audit --no-fund && npm test && npm run build
+        working-directory: frontend
+
+  build:
+    needs: start
+    uses: ./.github/workflows/build.yml
+
+  browser:
+    name: Docker${{ matrix.arch == 'amd64' && ', browsers in English and Arabic' || '' }} (${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      COMPOSE_FILE: ${{ github.workspace }}/docker-compose.yml:${{ github.workspace }}/tests/docker-test.yml
+      ER_URL: https://10.213.77.200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: "files-${{ matrix.arch }}*", path: files, merge-multiple: true }
+      - name: Start a new server with Docker
+        run: |
+          mkdir -p out/bundle && tar -C out/bundle -xzf files/easyradius-*.tar.gz
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            mkdir out/debs && tar -C out/debs -xf files/freeradius-*-noble-arm64.tar
+            docker build -q -t freeradius-arm64 -f packaging/docker/freeradius-arm64.Dockerfile out/debs
+            export RADIUS_BASE=freeradius-arm64
+          fi
+          packaging/docker/build.sh dev
+          printf 'SERVER_ADDRESS=10.213.77.200\nER_VERSION=dev\n' > .env
+          docker compose up -d --wait --wait-timeout 180 api worker proxy radius || { docker compose logs --tail 80; exit 1; }
+      - run: docker compose exec -T api easyradius status
+      - name: The web page answers, also through the ports of the machine
+        run: |
+          curl -fsSk -o /dev/null "$ER_URL/"
+          curl -fsSk -o /dev/null https://127.0.0.1:18443/
+          curl -sS -o /dev/null -w '%{redirect_url}\n' http://127.0.0.1:18080/ | grep '^https://'
+      - name: Browser tests
+        if: matrix.arch == 'amd64'
+        working-directory: frontend
+        env:
+          ER_SCREENSHOTS: ${{ github.workspace }}/screenshots
+          ER_ALL_BROWSERS: "1"
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+          npx playwright test
+      - name: RADIUS end-to-end tests
+        run: tests/radius-e2e/run.sh docker
+      - if: failure()
+        run: docker compose logs --tail 150
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: screenshots-${{ matrix.arch }}
+          if-no-files-found: ignore
+          path: |
+            screenshots/
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 14
+      - name: Known security holes in the images
+        run: |
+          bad=0
+          for image in easyradius easyradius-radius easyradius-proxy; do
+            echo "== $image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/packaging/grype.yaml:/.grype.yaml:ro" \
+              anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+              "docker:ghcr.io/moalmansor/$image:dev" --config /.grype.yaml --only-fixed --fail-on high || bad=1
+          done
+          exit $bad
+
+  security:
+    name: Security and licenses
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with: { version: "0.14.x" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: files-amd64, path: files }
+      - name: Passwords or keys in the history
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --no-banner --redact
+      - name: Dangerous code
+        run: >
+          docker run --rm -v "$PWD:/src:ro" semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+          semgrep scan --metrics=off --error --config p/python --config p/typescript --config p/react --config p/security-audit
+          --config p/github-actions --exclude tests /src
+      - name: Known security holes in the packages
+        run: |
+          (cd backend && uv export -q --frozen --no-emit-project -o /tmp/all.txt && uv run --locked pip-audit --require-hashes --disable-pip -r /tmp/all.txt)
+          (cd frontend && npm audit --audit-level=low)
+      - name: Licenses
+        run: mkdir -p out/bundle && tar -C out/bundle -xzf files/easyradius-*.tar.gz && python3 tools/check-licenses.py
+
+  # GitHub offers its own code scanning for public repositories, or for private ones with a paid plan.
+  codeql:
+    name: CodeQL
+    needs: start
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@v4 # nosemgrep -- made by GitHub itself
+        with: { languages: "python, javascript-typescript, actions" }
+      - uses: github/codeql-action/analyze@v4 # nosemgrep -- made by GitHub itself
