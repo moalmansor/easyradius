@@ -23,6 +23,21 @@ _NAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][
 _EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$")
 
 
+_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
+_SECRET = re.compile(r"^[A-Za-z0-9_.@+=-]{8,128}\Z")
+# "older" is read by sites-enabled/main. The other kind of protection, limit_proxy_state, always stays on.
+_DEVICE_FILE = """{managed}
+client "{name}" {{
+	{kind} = {address}
+	secret = "{secret}"
+	shortname = "{name}"
+	require_message_authenticator = no
+	limit_proxy_state = yes
+	older = {older}
+}}
+"""
+
+
 class Refused(Exception):
     """The request is not acceptable. The message is technical, not a secret."""
 
@@ -40,6 +55,8 @@ class Actions:
         self.table: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
             "config_apply": self.config_apply,
             "config_test": self.config_test,
+            "devices_sync": self.devices_sync,
+            "device_problems": self.device_problems,
             "service_status": self.service_status,
             "web_certificate": self.web_certificate,
         }
@@ -125,6 +142,53 @@ class Actions:
         self._point(self.radius / "active", version)
         return self.control.restart_radius() and self._healthy(check)
 
+    def _device_folders(self) -> dict[int, Path]:
+        folders = {4: self.radius / "clients.d" / "ipv4", 6: self.radius / "clients.d" / "ipv6"}
+        self._make_folder(self.radius)
+        self._make_folder(self.radius / "clients.d")
+        for folder in folders.values():
+            self._make_folder(folder)
+        return folders
+
+    def devices_sync(self, data: dict[str, Any]) -> dict[str, Any]:
+        """The complete list of routers: one file per address. FreeRADIUS notices changes by itself."""
+        devices = data.get("devices")
+        if not isinstance(devices, list) or len(devices) > 20_000:
+            raise Refused("devices must be a list")
+        wanted: dict[tuple[int, str], str] = {}
+        for device in devices:
+            if not isinstance(device, dict) or set(device) != {"id", "address", "secret", "older"}:
+                raise Refused("a device needs id, address, secret and older")
+            name, address, secret = str(device["id"]), _address(device["address"]), str(device["secret"])
+            if not _ID.match(name) or not _SECRET.match(secret) or not isinstance(device["older"], bool):
+                raise Refused("a device has a value that is not allowed")
+            wanted[address.version, str(address)] = _DEVICE_FILE.format(
+                managed=MANAGED,
+                name=name,
+                kind="ipaddr" if address.version == 4 else "ipv6addr",
+                address=address,
+                secret=secret,
+                older="yes" if device["older"] else "no",
+            )
+        with self._alone():
+            changed = 0
+            for version, folder in self._device_folders().items():
+                for path in folder.iterdir():
+                    if (version, path.name) not in wanted:
+                        path.unlink()
+                        changed += 1
+            folders = self._device_folders()
+            for (version, name), content in wanted.items():
+                path = folders[version] / name
+                if not path.exists() or path.read_text(encoding="utf-8") != content:
+                    self._write(path, content, self.group)
+                    changed += 1
+        return {"result": "ok", "changed": changed}
+
+    def device_problems(self, _data: dict[str, Any]) -> dict[str, Any]:
+        """Routers that lately used a wrong shared password, from the log of FreeRADIUS."""
+        return {"result": "ok", "password_wrong": self.control.wrong_passwords()}
+
     @staticmethod
     def _test(folder: Path) -> tuple[bool, str]:
         test = run("freeradius", "-XC", "-l", "stdout", "-d", str(folder))
@@ -132,7 +196,7 @@ class Actions:
 
     def config_test(self, data: dict[str, Any]) -> dict[str, Any]:
         with self._alone():
-            self._make_folder(self.radius)
+            self._device_folders()
             folder = self.radius / "test"
             try:
                 self._build(folder, data.get("files"))
@@ -146,7 +210,7 @@ class Actions:
         if not isinstance(check, dict) or set(check) != {"host", "secret", "username", "password"}:
             raise Refused("check is missing")
         with self._alone():
-            self._make_folder(self.radius)
+            self._device_folders()
             before = self._active()
             if version == before:
                 raise Refused("this version is already active")
@@ -281,6 +345,13 @@ class Actions:
         if mode != "lets_encrypt":
             shutil.rmtree(self.web / files, ignore_errors=True)
         return {"result": "rolled_back" if before is not None else "failed", "output": output}
+
+
+def _address(value: Any) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    try:
+        return ipaddress.ip_address(str(value))
+    except ValueError:
+        raise Refused("this is not an address") from None
 
 
 def _is_ip(value: str) -> bool:

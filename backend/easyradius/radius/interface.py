@@ -39,6 +39,7 @@ class ServerOptions:
     system: SystemLogin
     self_network: str = "127.0.0.1/32"  # where our own test logins come from
     ipv6: bool = False
+    login_key: str = ""  # opens the stored login secrets; hexadecimal
 
 
 @dataclass(frozen=True)

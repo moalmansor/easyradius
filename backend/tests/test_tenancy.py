@@ -76,7 +76,9 @@ def test_database_roles():
         "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
         " WHERE n.nspname IN ('app', 'radius') AND has_function_privilege('er_radius', p.oid, 'EXECUTE')"
     )
-    assert [r[0] for r in may] == ["system_login"]
+    assert sorted(r[0] for r in may) == [
+            "account", "authorize", "older_method", "precheck", "refused", "system_login", "unknown_device",
+        ]  # fmt: skip
     tables = rows(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('app', 'jobs')"
         " AND c.relkind IN ('r', 'p') AND has_table_privilege('er_radius', c.oid, 'SELECT')"

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..radius.fr3.server import machine_has_ipv6
 from ..radius.interface import Applied, ApplyResult, ServerOptions, radius_server
-from . import crypto, system
+from . import crypto, logins, system
 from .config import config
 from .db import engine
 from .errors import AppError
@@ -51,6 +51,7 @@ def options(db: Session) -> ServerOptions:
         system=system.radius_login(db),
         self_network=config().self_network,
         ipv6=machine_has_ipv6(),
+        login_key=logins.key(db).hex(),
     )
 
 

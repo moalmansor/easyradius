@@ -22,8 +22,14 @@ FILES = (
     "dictionary",
     "clients.conf",
     "mods-enabled/always",
+    "mods-enabled/chap",
+    "mods-enabled/dynamic_clients",
+    "mods-enabled/expr",
+    "mods-enabled/mschap",
     "mods-enabled/pap",
     "mods-enabled/sql",
+    "policy.d/silence",
+    "sites-enabled/devices",
     "sites-enabled/main",
 )
 ITERATIONS = 100_000
@@ -66,6 +72,8 @@ class FreeRadius3:
             "system": options.system,
             "self_network": options.self_network,
             "ipv6": options.ipv6,
+            "devices_dir": str(config().state_dir / "radius/clients.d"),
+            "login_key": options.login_key,
         }
         templates = _templates()
         return {n: f"{MANAGED}\n{templates.get_template(f'{n}.j2').render(values)}" for n in FILES}

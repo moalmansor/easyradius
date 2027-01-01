@@ -1,11 +1,16 @@
 """How the helper starts and stops programs: with systemd, or directly inside Docker."""
 
 import os
+import re
 import signal
 import subprocess
+import sys
 import threading
 import time
-from typing import Protocol
+from collections import deque
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import IO, Protocol
 
 RADIUS = "freeradius"
 RADIUS_USER = "freerad"
@@ -19,7 +24,28 @@ def run(*command: str, timeout: int = 60) -> subprocess.CompletedProcess[str]:
     )
 
 
+LOG = "/var/log/freeradius/radius.log"
+# The line must start like this, so that a user name inside another message cannot pretend to be one.
+_WRONG_PASSWORD = re.compile(
+    r"^(?P<at>\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}) : \w+: (?:\(\d+\) +)?"
+    r"Dropping packet without response because of error: "
+    r"Received packet from \S+ with invalid (?:Message-Authenticator|Request Authenticator)!.*"
+    r"\(from client (?P<device>[0-9a-f-]{36})\)$"
+)
+
+
+def wrong_passwords(lines: Iterable[str]) -> dict[str, str]:
+    """Device -> last time, in UTC, when it used a wrong shared password."""
+    found = {}
+    for line in lines:
+        if match := _WRONG_PASSWORD.match(line.rstrip()):
+            at = datetime.strptime(match["at"], "%a %b %d %H:%M:%S %Y").astimezone()
+            found[match["device"]] = at.astimezone(UTC).isoformat()
+    return found
+
+
 class Control(Protocol):
+    def wrong_passwords(self) -> dict[str, str]: ...
     def restart_radius(self) -> bool: ...
     def reload_proxy(self) -> bool: ...
     def status(self) -> dict[str, str]: ...
@@ -34,6 +60,15 @@ class Systemd:
         # A Caddy that still runs with other settings (right after its installation) can only be restarted.
         return any(run("systemctl", how, "caddy").returncode == 0 for how in ("reload-or-restart", "restart"))
 
+    def wrong_passwords(self) -> dict[str, str]:
+        """Only the newest part of the log: this is asked every minute."""
+        try:
+            with open(LOG, "rb") as log:
+                log.seek(max(0, log.seek(0, os.SEEK_END) - 1_000_000))
+                return wrong_passwords(log.read().decode("utf-8", "replace").splitlines())
+        except FileNotFoundError:
+            return {}
+
     def status(self) -> dict[str, str]:
         return {name: run("systemctl", "is-active", name).stdout.strip() or "unknown" for name in SERVICES}
 
@@ -45,10 +80,24 @@ class Container:
         self.command = ["freeradius", "-f", "-l", "stdout", "-d", config_dir]
         self.process: subprocess.Popen[bytes] | None = None
         self.lock = threading.Lock()
+        self.lines: deque[str] = deque(maxlen=5000)
         threading.Thread(target=self._keep_running, daemon=True).start()
 
     def _start(self) -> None:
-        self.process = subprocess.Popen(self.command, user=RADIUS_USER, group=RADIUS_USER, extra_groups=[])  # noqa: S603
+        self.process = subprocess.Popen(  # noqa: S603
+            self.command, user=RADIUS_USER, group=RADIUS_USER, extra_groups=[], stdout=subprocess.PIPE
+        )
+        threading.Thread(target=self._pass_on, args=(self.process.stdout,), daemon=True).start()
+
+    def _pass_on(self, output: IO[bytes]) -> None:
+        """The log goes to Docker as before; the newest lines are also kept here."""
+        for raw in output:
+            sys.stdout.buffer.write(raw)
+            sys.stdout.buffer.flush()
+            self.lines.append(raw.decode("utf-8", "replace"))
+
+    def wrong_passwords(self) -> dict[str, str]:
+        return wrong_passwords(list(self.lines))
 
     def _keep_running(self) -> None:
         while True:
