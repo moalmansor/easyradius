@@ -474,3 +474,8 @@ def test_keys_are_never_replaced(server, monkeypatch, capsys):
     before = (server / "master.key").read_bytes()
     assert run(monkeypatch, capsys, "init-keys")[0] == 0
     assert (server / "master.key").read_bytes() == before
+
+
+def test_strange_searches_find_nothing_but_never_crash(boss) -> None:
+    assert boss("GET", "/audit-log?q=%00&action=%00")["items"]  # the same as an empty search
+    boss("GET", f"/audit-log?cursor={2**63}", 422)

@@ -1,5 +1,7 @@
 """Sends generated input to every address of the API: nothing may crash, and nothing is open by accident."""
 
+import os
+
 import pytest
 import schemathesis
 from hypothesis import HealthCheck, given, settings
@@ -9,6 +11,7 @@ from easyradius.api.app import app
 
 schema = schemathesis.openapi.from_dict(app.openapi())
 OPERATIONS = [found.ok() for found in schema.get_all_operations()]
+EXAMPLES = int(os.environ.get("ER_EXAMPLES", "25"))
 OPEN = {  # everything else needs a signed-in admin
     "GET /api/v1/setup", "POST /api/v1/setup/claim", "GET /api/v1/auth/session", "POST /api/v1/auth/login",
     "POST /api/v1/auth/second-factor", "POST /api/v1/auth/forgot-password", "POST /api/v1/auth/reset-password",
@@ -30,7 +33,7 @@ def test_generated_input(operation, boss) -> None:
     signed_in = dict(boss.http.cookies)
 
     @given(case=operation.as_strategy())
-    @settings(max_examples=25, deadline=None, database=None, suppress_health_check=list(HealthCheck))
+    @settings(max_examples=EXAMPLES, deadline=None, database=None, suppress_health_check=list(HealthCheck))
     def run(case: schemathesis.Case) -> None:
         boss.http.cookies.update(signed_in)
         answer = _send(boss.http, case)

@@ -67,6 +67,7 @@ def read_health(who: Viewer) -> Health:
 
 def _filters(q: str, action: str, days: int | None) -> list[ColumnElement[bool]]:
     found: list[ColumnElement[bool]] = []
+    q, action = q.replace("\0", ""), action.replace("\0", "")  # PostgreSQL can't store or find this character
     if q:
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         found.append(or_(AuditEntry.actor_label.ilike(like), AuditEntry.object_label.ilike(like)))
@@ -104,7 +105,7 @@ def audit_log(
     q: Annotated[str, Query(max_length=100)] = "",
     action: Annotated[str, Query(max_length=40)] = "",
     days: Annotated[int | None, Query(ge=1, le=3650)] = None,
-    cursor: Annotated[int | None, Query(ge=1)] = None,
+    cursor: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     format: Literal["json", "csv"] = "json",
 ) -> Entries | StreamingResponse:
