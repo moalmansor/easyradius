@@ -9,6 +9,7 @@ Usage: python3 tools/codeql-exceptions.py <folder with the .sarif files>
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 RULE = "py/weak-sensitive-data-hashing"
@@ -23,11 +24,14 @@ FILES = {
 }
 
 
+def rule_of(result: dict) -> str | None:
+    return result.get("ruleId") or result.get("rule", {}).get("id")
+
+
 def excepted(result: dict) -> bool:
     """Every place of the result must be in one of the files. A result without a place is kept."""
-    rule = result.get("ruleId") or result.get("rule", {}).get("id")
     places = [p["physicalLocation"]["artifactLocation"]["uri"] for p in result.get("locations", [])]
-    return rule == RULE and bool(places) and FILES.issuperset(places)
+    return rule_of(result) == RULE and bool(places) and FILES.issuperset(places)
 
 
 def clean(report: dict) -> list[dict]:
@@ -48,6 +52,9 @@ if __name__ == "__main__":
         out = clean(report)
         path.write_text(json.dumps(report))
         print(f"{path.name}: {sum(len(r['results']) for r in report['runs'])} results kept, {len(out)} taken out")
+        # The log is public, so results that count are shown without their place. GitHub's "Security" tab has the details.
+        for rule, number in Counter(rule_of(r) for run in report["runs"] for r in run["results"]).items():
+            print(f"  kept: {number} x {rule}")
         for result in out:
             place = result["locations"][0]["physicalLocation"]
-            print(f"  {RULE} {place['artifactLocation']['uri']}:{place['region']['startLine']}")
+            print(f"  taken out: {RULE} {place['artifactLocation']['uri']}:{place['region']['startLine']}")
