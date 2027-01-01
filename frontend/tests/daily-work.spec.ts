@@ -18,6 +18,10 @@ const own = (name: string, project: string) => `${name}${process.env.ER_AGAIN ??
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 
+// Each test is a long walk with many checked pages. Firefox and WebKit need about 30 seconds for it on GitHub's machines.
+// Every single check inside keeps its own short limit.
+test.describe.configure({ timeout: 120_000 });
+
 test("a user: add, test, pause, take back, reset, delete, bring back", async ({ page, t, good }, info) => {
   const username = own("omar", info.project.name);
   const name = own("Omar Ahmed", info.project.name);
