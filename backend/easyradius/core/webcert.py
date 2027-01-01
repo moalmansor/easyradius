@@ -33,12 +33,12 @@ def own_addresses() -> list[str]:
     """Addresses of this machine that others can use."""
     found = set()
     for family, probe in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):
-        with socket.socket(family, socket.SOCK_DGRAM) as connection:
-            try:
+        try:
+            with socket.socket(family, socket.SOCK_DGRAM) as connection:
                 connection.connect((probe, 9))  # chooses a route, sends nothing
                 found.add(connection.getsockname()[0].split("%")[0])
-            except OSError:
-                continue
+        except OSError:  # no such network here, or no IPv6 at all
+            continue
     return sorted(found)
 
 

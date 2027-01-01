@@ -33,7 +33,10 @@ class Handler(socketserver.StreamRequestHandler):
         try:
             request = json.loads(line)
             action = str(request["action"])
-            answer = self.server.actions.handle(action, request.get("data") or {})
+            data = request.get("data") or {}
+            if not isinstance(data, dict):
+                raise Refused("data must be an object")
+            answer = self.server.actions.handle(action, data)
         except Refused as error:
             answer = {"result": "refused", "output": str(error)}
         except ValueError, KeyError, TypeError:

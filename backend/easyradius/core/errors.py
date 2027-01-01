@@ -23,7 +23,6 @@ STATUS = {
     "not_yourself": 409,
     "busy": 409,
     "too_many_attempts": 429,
-    "email_not_sent": 502,
     "server_error": 500,
     "helper_unavailable": 503,
 }

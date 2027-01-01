@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx>=0.29.0", "mypy>=2.5.0", "pip-audit>=2.10.1", "pytest>=9.2.0", "pyyaml>=6.0.5", "ruff>=0.17.8", "schemathesis>=4.36.5", "types-PyYAML"]
+dev = ["httpx2", "mypy>=2.5.0", "pip-audit>=2.10.1", "pytest>=9.2.0", "pyyaml>=6.0.5", "ruff>=0.17.8", "schemathesis>=4.36.5", "types-PyYAML"]
 
 [build-system]
 requires = ["hatchling"]
@@ -38,7 +38,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PL", "C4", "PT", "T
 ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR2004", "PLC0415", "S101", "RUF001", "RUF002", "RUF003", "B008"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "PLR", "PT011"]
+"tests/**" = ["S", "PLR", "PT011", "PT018", "PT022", "E501"]
 "easyradius/cli.py" = ["T20"]
 
 [tool.mypy]

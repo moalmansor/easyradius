@@ -28,6 +28,12 @@ FILES = ("master.key", "web")  # everything else can be built again
 LAST, MORE = b"last", b"more"
 
 
+def _tool(name: str) -> str:
+    """The tools of the right PostgreSQL version: a server can have older ones, too."""
+    path = Path("/usr/lib/postgresql/18/bin") / name
+    return str(path) if path.exists() else name
+
+
 class BackupError(Exception):
     """The message is for the person at the keyboard."""
 
@@ -78,7 +84,7 @@ def _chunks(source: Path, password: str) -> Iterator[bytes]:
 
 def _dump(target: Path) -> None:
     url = config().backup_database_url
-    command = ["pg_dump", "--format=custom", "--no-owner", "--dbname", url, "--file", str(target)]
+    command = [_tool("pg_dump"), "--format=custom", "--no-owner", "--dbname", url, "--file", str(target)]
     done = subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
     if done.returncode:
         raise BackupError(f"The database could not be saved: {done.stderr.strip()[-300:]}")
@@ -127,12 +133,12 @@ def put_back(work: Path) -> None:
     url = config().owner_database_url.replace("postgresql+psycopg://", "postgresql://", 1)
     clear = "DROP SCHEMA IF EXISTS app, radius, jobs CASCADE"
     steps = (
-        ["psql", "--dbname", url, "--quiet", "--set=ON_ERROR_STOP=1", "--command", clear],
-        ["pg_restore", "--no-owner", "--exit-on-error", "--single-transaction", "--dbname", url,
+        [_tool("psql"), "--dbname", url, "--quiet", "--set=ON_ERROR_STOP=1", "--command", clear],
+        [_tool("pg_restore"), "--no-owner", "--exit-on-error", "--single-transaction", "--dbname", url,
          "--use-list", str(work / "list"), str(work / "database.dump")],
     )  # fmt: skip
     listing = subprocess.run(  # noqa: S603
-        ["pg_restore", "--list", str(work / "database.dump")],  # noqa: S607
+        [_tool("pg_restore"), "--list", str(work / "database.dump")],
         capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
     # Extensions stay as they are: only the database administrator may change them.
