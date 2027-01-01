@@ -3,8 +3,8 @@
 # and the install.sh that carries the public key.
 #   packaging/release/sign.sh <folder> <private key file (Ed25519, PEM)>
 set -euo pipefail
-cd "$(dirname "$0")/../.."
 folder=$(realpath "$1") key=$(realpath "$2")
+cd "$(dirname "$0")/../.."
 public=$(openssl pkey -in "$key" -pubout | sed '/^-----/d' | tr -d '\n')
 [[ $public =~ ^[A-Za-z0-9+/=]{60}$ ]] || { echo "This is not an Ed25519 key." >&2; exit 1; }
 sed "s|^RELEASE_KEY=.*|RELEASE_KEY=\"$public\"|" install.sh >"$folder/install.sh"
