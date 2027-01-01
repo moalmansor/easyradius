@@ -23,5 +23,11 @@ export default defineConfig({
     { name: "ar-desktop-dark", dependencies: ["first-start"], use: { ...shared, colorScheme: "dark" } },
     { name: "en-phone-dark", dependencies: ["first-start"], use: { ...phone, colorScheme: "dark" } },
     { name: "ar-phone-light", dependencies: ["first-start"], use: { ...phone, colorScheme: "light" } },
+    ...(process.env.ER_ALL_BROWSERS
+      ? [
+          { name: "ar-firefox", dependencies: ["first-start"], use: { ...devices["Desktop Firefox"] } },
+          { name: "en-iphone", dependencies: ["first-start"], use: { ...devices["iPhone 15"] } },
+        ]
+      : []),
   ],
 });

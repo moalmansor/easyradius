@@ -81,6 +81,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
         with: { pattern: "files-${{ matrix.arch }}*", path: files, merge-multiple: true }
-      - run: tests/installer/container.sh "${{ matrix.image }}" files remote fresh firewall again login tamper upgrade broken keep delete
+      - run: tests/installer/container.sh "${{ matrix.image }}" files busy remote fresh firewall again login tamper upgrade broken keep delete
       - name: A server that already runs FreeRADIUS
         run: tests/installer/container.sh "${{ matrix.image }}" files old-radius
+      - name: A system that is not supported
+        if: matrix.image == 'ubuntu:24.04' && matrix.arch == 'amd64'
+        run: tests/installer/container.sh ubuntu:22.04 files unsupported

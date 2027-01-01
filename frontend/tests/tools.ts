@@ -9,7 +9,10 @@ import en from "../src/locales/en/ui.json" with { type: "json" };
 export const PASSWORD = "blue-window-river-42";
 export const WORDS = { en, ar };
 export type Language = "en" | "ar";
-export const PROJECTS = ["en-desktop-light", "ar-desktop-dark", "en-phone-dark", "ar-phone-light"];
+/** Firefox and Safari's engine run on GitHub, where they can be installed. */
+export const PROJECTS = ["en-desktop-light", "ar-desktop-dark", "en-phone-dark", "ar-phone-light"].concat(
+  process.env.ER_ALL_BROWSERS ? ["ar-firefox", "en-iphone"] : [],
+);
 export const emailOf = (project: string) => `${project}@example.com`;
 export const stateOf = (project: string) => resolve("tests", ".signed-in", `${project}.json`);
 

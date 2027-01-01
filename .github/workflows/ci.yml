@@ -107,9 +107,10 @@ jobs:
         working-directory: frontend
         env:
           ER_SCREENSHOTS: ${{ github.workspace }}/screenshots
+          ER_ALL_BROWSERS: "1"
         run: |
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
           npx playwright test
       - name: RADIUS end-to-end tests
         run: tests/radius-e2e/run.sh docker

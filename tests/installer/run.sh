@@ -2,7 +2,7 @@
 # Tries the installer for real. Only for a throw-away machine: it installs and deletes things.
 #   sudo tests/installer/run.sh <folder with the release files> <scenario...>
 # The folder holds easyradius-<version>-linux-<arch>.tar.gz and, for ARM64, the FreeRADIUS packages.
-# Scenarios: remote fresh again login tamper upgrade broken keep delete old-radius firewall
+# Scenarios: unsupported busy remote fresh again login tamper upgrade broken keep delete old-radius firewall
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 files=$(realpath "$1")
@@ -75,6 +75,24 @@ works() {
 
 [ -s "$work/release.key" ] || openssl genpkey -algorithm ed25519 -out "$work/release.key"
 
+unsupported() {
+	title "A system that is not supported"
+	release good
+	if install_from good >"$work/screen"; then fail "it was installed"; fi
+	cat "$work/screen"
+	ok "it names the supported systems" grep -q "Ubuntu 24.04, Ubuntu 26.04, Debian 12 or Debian 13" "$work/screen"
+	ok "nothing was changed" not test -e /opt/easyradius
+}
+busy() {
+	title "Another program uses port 80"
+	release good
+	systemd-run -q --unit=other-web openssl s_server -accept 80 -nocert
+	sleep 1
+	if install_from good >"$work/screen"; then fail "it was installed"; fi
+	ok "it names the port and the program" grep -q "Port 80 is already used by: openssl" "$work/screen"
+	ok "nothing was changed" not test -e /opt/easyradius
+	systemctl stop other-web
+}
 remote() {
 	title "Somebody uses this server over SSH on an unusual port, and another program runs here"
 	apt-get update -q >/dev/null
