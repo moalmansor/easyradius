@@ -9,9 +9,10 @@ User=easyradius
 Group=easyradius
 EnvironmentFile=/etc/easyradius/app.env
 RuntimeDirectory=easyradius
-RuntimeDirectoryMode=0755
+RuntimeDirectoryMode=0750
 UMask=0007
-# Only Caddy on this machine can reach the socket, so its word about the visitor's address counts.
+# Only Caddy may open the folder of the socket, so its word about the visitor's address counts.
+ExecStartPost=+/bin/chgrp caddy /run/easyradius
 ExecStart=/opt/easyradius/current/python/bin/python3 -I -m uvicorn easyradius.api.app:app --uds /run/easyradius/api.sock --no-access-log --no-server-header --proxy-headers --forwarded-allow-ips "*"
 Restart=always
 RestartSec=2

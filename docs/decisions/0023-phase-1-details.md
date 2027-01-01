@@ -13,7 +13,8 @@ No requirement was dropped. These points differ from the architecture written in
 | 5 | Trivy | Grype for images and packages, Gitleaks for secrets, Semgrep for code; all pinned by checksum | CodeQL and GitHub's secret scanning are not available for private repositories without a paid plan. CodeQL starts by itself when the repository is public |
 | 6 | Installer tests in virtual machines for the firewall | Containers with systemd and their own network, on all four systems and both processors | They have a complete firewall of their own. GitHub's own machines have port 443 in use, so they are no clean server |
 | 7 | PostgreSQL 18 on Ubuntu 26.04 from Ubuntu | From PostgreSQL's own repository on all four systems | Same version and same update speed everywhere |
-| 8 | — | Column `admins.totp_last_step` | A 6-digit code works only once, also when somebody reads it over the shoulder |
+| 8 | Uninstalling restores the old FreeRADIUS configuration | It also brings back the exact old packages | The newer FreeRADIUS refuses some older configurations (found by the tests) |
+| 9 | — | Column `admins.totp_last_step` | A 6-digit code works only once, also when somebody reads it over the shoulder |
 
 ## What Phase 1 answers at login
 

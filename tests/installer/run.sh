@@ -70,6 +70,12 @@ install_from() { # install_from <release folder> [options]
 	shift
 	EASYRADIUS_RELEASE_URL=file://$folder bash "$folder/install.sh" --yes "$@"
 }
+# The way people do it: the script comes through a pipe, and the answers from a keyboard.
+by_hand() { # by_hand <release folder> <options>   answers on standard input
+	local folder=$work/$1
+	shift
+	EASYRADIUS_RELEASE_URL=file://$folder script -qec "cat '$folder/install.sh' | bash -s -- $*" /dev/null | tr -d '\r'
+}
 works() {
 	ok "easyradius status is good" easyradius status
 	ok "the web page answers" curl -fsSk --noproxy '*' https://127.0.0.1/
@@ -113,7 +119,11 @@ fresh() {
 	title "A new installation"
 	release good
 	local start=$SECONDS
-	install_from good | tee "$work/screen" || fail "the installer ended with an error"
+	# Enter takes the recommended answer, and shows that the connection still works.
+	while sleep 1; do echo || break; done | by_hand good | tee "$work/screen" || true
+	grep -q "is ready" "$work/screen" || fail "the installer ended with an error"
+	ok "it asks before it turns on the firewall" grep -q "Turn on the firewall?" "$work/screen"
+	ok "it asks to confirm the connection" grep -q "Press Enter to show that you are still connected" "$work/screen"
 	echo "      took $((SECONDS - start)) seconds"
 	ok "the last lines say what to open" grep -qE 'Open https://[^ ]+ in your browser to start setup' "$work/screen"
 	ok "a setup code is shown" grep -qE 'Setup code:  [A-Za-z0-9-]{8,}' "$work/screen"
@@ -123,6 +133,7 @@ fresh() {
 	ok "no password is in the log" not grep -qF "$(sed -n 's/.*er_app:\([^@]*\)@.*/\1/p' /etc/easyradius/app.env)" /var/log/easyradius/install.log
 	ok "secrets are readable only for root" sh -c '[ "$(stat -c "%a %U" /etc/easyradius/app.env /etc/easyradius/owner.env | sort -u)" = "600 root" ]'
 	ok "the web application can't read the owner's password" not runuser -u easyradius -- cat /etc/easyradius/owner.env
+	ok "other users of the server can't go around the web server" not runuser -u nobody -- curl -s --unix-socket /run/easyradius/api.sock http://localhost/healthz
 	ok "FreeRADIUS is 3.2.11 or newer" sh -c 'freeradius -v | grep -qE "Version 3\.2\.(1[1-9]|[2-9][0-9])"'
 	ok "the database accepts only this machine" sh -c '! ss -Hltn | grep ":543[0-9] " | grep -qvE "127\.0\.0\.1|\[::1\]"'
 	ok "port 3799 is closed" sh -c '[ -z "$(ss -Hlnu "sport = :3799")" ]'
@@ -209,7 +220,11 @@ keep() {
 }
 delete() {
 	title "Uninstalling and deleting everything"
-	install_from newer --uninstall --delete-data || fail "the uninstaller"
+	printf 'n\n' | by_hand newer --uninstall >"$work/screen" || true
+	ok "answering no changes nothing" grep -q "Nothing was changed" "$work/screen"
+	works
+	printf 'y\nn\ny\n' | by_hand newer --uninstall | tee "$work/screen"
+	ok "it asks separately about the data" grep -q "Also delete your data for good" "$work/screen"
 	ok "nothing is left" sh -c '! ls -d /opt/easyradius /etc/easyradius /var/lib/easyradius /etc/systemd/system/easyradius-* /etc/apt/sources.list.d/easyradius-* 2>/dev/null | grep .'
 	ok "the packages are gone" not dpkg -s caddy
 	ok "the account is gone" not getent passwd easyradius
@@ -221,7 +236,8 @@ old-radius() {
 	echo 'old-user Cleartext-Password := "old-password"' >>/etc/freeradius/3.0/mods-config/files/authorize
 	systemctl restart freeradius
 	release good
-	local before
+	local before version
+	version=$(freeradius -v | head -n 1)
 	before=$(find /etc/freeradius/ -type f -exec sha256sum {} + | sort)
 	if install_from good >"$work/screen"; then fail "it was replaced without a question"; fi
 	ok "with --yes alone it stops" grep -q "never replaced silently" "$work/screen"
@@ -229,9 +245,13 @@ old-radius() {
 	install_from good --replace-freeradius || fail "the installer"
 	works
 	ok "the old settings are saved" sh -c 'tar -tzf /var/backups/easyradius/old-freeradius-*.tar.gz | grep -q authorize'
-	ok "the old files are unchanged" sh -c "grep -q old-user /etc/freeradius/3.0/mods-config/files/authorize"
-	diff <(echo "$before") <(find /etc/freeradius/ -type f -exec sha256sum {} + | sort) | head -n 5 || true
+	unchanged() { # every old file is still there with the same content; the newer package may add others
+		[ -z "$(comm -23 <(echo "$before") <(find /etc/freeradius/ -type f -exec sha256sum {} + | sort))" ]
+	}
+	ok "the old files are unchanged" unchanged
 	install_from good --uninstall --delete-data || fail "the uninstaller"
+	ok "the old files are still unchanged" unchanged
+	ok "the version is the one from before" test "$(freeradius -v | head -n 1)" = "$version"
 	ok "the old FreeRADIUS answers again" sh -c 'radtest old-user old-password 127.0.0.1 0 testing123 | grep -q Access-Accept'
 }
 firewall() {

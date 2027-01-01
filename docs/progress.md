@@ -1,19 +1,22 @@
 # Progress
 
-Last update: 31 December 2026
+Last update: 1 January 2027
 
 ## Where to resume
 
-**Phase 0 is complete.** The owner merged its [pull request](https://github.com/moalmansor/easyradius/pull/86) on 31 December 2026, which also accepted the five decisions in [ADR 0011](decisions/0011-specification-findings.md) and [ADR 0012](decisions/0012-arm64-packages.md).
+**Phase 1 is complete** and waits for the owner's review in its pull request (`phase-1-foundation` into `main`).
 
-**Phase 1 is in progress** on `phase-1-foundation`. First task: prove the ARM64 build of FreeRADIUS.
+After the merge:
+
+1. Publish version 0.1.0: see [Publishing a version](development.md#publishing-a-version). It needs the secret `RELEASE_SIGNING_KEY`, which only the owner can create.
+2. Phase 2 starts only when the owner asks for it. First step: repeat the [version check](version-check.md), then create `phase-2-core` from `main`.
 
 ## Phases
 
 | Phase | Branch | Status |
 |---|---|---|
 | 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
-| 1 Foundation and one-click installer | `phase-1-foundation` | In progress |
+| 1 Foundation and one-click installer | `phase-1-foundation` | Complete, waiting for review |
 | 2 Setup wizard and core management | `phase-2-core` | Not started |
 | 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
@@ -22,6 +25,19 @@ Last update: 31 December 2026
 | 5b Devices and networks | `phase-5b-devices` | Not started, after 5a |
 | 6 Operations | `phase-6-operations` | Not started |
 | 7 Hardening and release | `phase-7-hardening` | Not started |
+
+## Finished in Phase 1
+
+- [Installer](../install.sh) for Ubuntu 24.04 and 26.04 and Debian 12 and 13 on x86-64 and ARM64, with upgrade, automatic way back and uninstall; [Docker](../docker-compose.yml) as the alternative
+- FreeRADIUS 3.2.11 for ARM64, built by us from the unchanged official release
+- Login service with one tested test login; configuration changes are tested first and rolled back by themselves
+- Web application: first admin, sign-in, two-factor sign-in, four roles, organization, email, web certificate, change record, health, all in English and Arabic
+- Command `easyradius`, encrypted backup and restore
+- Checks for every change on GitHub, and a workflow for signed releases
+- [User guide](guides/user-guide.md), [cloud guide](guides/cloud-server.md), README, in both languages; [screenshots](design/screenshots/README.md)
+- [ADR 0023](decisions/0023-phase-1-details.md) (what changed compared with the plan) and [ADR 0024](decisions/0024-signed-releases.md) (signing)
+
+Of the 105 checklist lines of Phase 1, 95 are verified by a test. Ten are done but need something that a test can't give: a cloud server, a real public name, a wrong clock, a changing address, a first release, or a native reader.
 
 ## Finished in Phase 0
 
@@ -62,6 +78,7 @@ Accepted by merging Phase 0. Details are in [ADR 0011](decisions/0011-specificat
 
 ## Needed from the owner later
 
+- After Phase 1: the release signing key as a GitHub secret ([how](development.md#publishing-a-version)). Without it no release can be published.
 - For online payment after 1.0.0: merchant contracts and test access for ZainCash, FastPay and Qi Card.
 - The repository is private. `curl … install.sh | sudo bash` and the release downloads work for others only when it is public (before the pilot).
 - A native Arabic speaker should review the glossary (before Phase 2 ends).

@@ -286,6 +286,8 @@ check_freeradius() {
 	fi
 	save_old_freeradius
 	remember freeradius before
+	remember freeradius_packages "$(dpkg-query -W -f '${db:Status-Status} ${Package}=${Version}\n' 'freeradius*' 'libfreeradius*' 2>/dev/null |
+		sed -n 's/^installed //p' | tr '\n' ' ')"
 	remember freeradius_folder "$(dirname "$(find /etc/freeradius/ -maxdepth 2 -name radiusd.conf | sort | head -n 1)")"
 }
 save_old_freeradius() {
@@ -837,23 +839,10 @@ run_uninstall() {
 		rm -f "/etc/systemd/system/$one.service.d/easyradius.conf"
 		quiet rmdir "/etc/systemd/system/$one.service.d" || true
 	done
-	# The newer FreeRADIUS looks in /etc/freeradius, but older packages used a folder below it.
-	if [ "$before" = before ] && [ "$(recall freeradius_folder)" != /etc/freeradius ]; then
-		install -d -m 0755 /etc/systemd/system/freeradius.service.d
-		put /etc/systemd/system/freeradius.service.d/old-settings.conf 0644 <<-END
-			[Service]
-			EnvironmentFile=
-			Environment="FREERADIUS_OPTIONS=-d $(recall freeradius_folder)"
-		END
-	fi
 	systemctl daemon-reload
 	remove_firewall_rules
 	if [ "$before" = before ]; then
-		if quiet systemctl restart freeradius; then
-			say "  Your old FreeRADIUS runs again."
-		else
-			say "  Your old FreeRADIUS does not start. Look at: sudo freeradius -XC"
-		fi
+		bring_back_freeradius
 	else
 		quiet systemctl disable --now freeradius || true
 	fi
@@ -865,7 +854,7 @@ run_uninstall() {
 	rm -f /usr/local/bin/easyradius
 	say ""
 	if [ $delete = no ]; then
-		sed -i '/^complete=/d' "$LIBRARY/install-state"
+		sed -i '/^complete=/d; /^freeradius/d' "$LIBRARY/install-state"
 		say "EasyRADIUS is removed. Your data is still here: the database, $STATE and $BACKUPS."
 		say "Run the installer again to continue with it, or --uninstall again to delete it."
 		return
@@ -899,6 +888,34 @@ remove_firewall_rules() {
 	done
 	if [ "$kind" = ufw-new ]; then
 		say "  The firewall stays on, with the ports for remote access open. To turn it off: sudo ufw disable"
+	fi
+}
+# The same packages as before: a newer FreeRADIUS does not always accept an older configuration.
+bring_back_freeradius() {
+	local old wanted one
+	read -ra old <<<"$(recall freeradius_packages)"
+	wanted=("${old[@]}")
+	for one in "${FREERADIUS_PACKAGES[@]}"; do
+		if have_package "$one" && [[ " ${old[*]}" != *" $one="* ]]; then wanted+=("$one-"); fi
+	done
+	quiet systemctl stop freeradius || true
+	rm -f /etc/apt/sources.list.d/easyradius-freeradius.list /etc/apt/preferences.d/easyradius
+	quiet apt-mark unhold "${FREERADIUS_PACKAGES[@]}" || true
+	if ! { packages update && packages install --allow-downgrades "${wanted[@]}"; }; then
+		say "  The FreeRADIUS version from before is not available any more, so the newer one stays."
+		# It looks in /etc/freeradius, but older packages used a folder below it.
+		install -d -m 0755 /etc/systemd/system/freeradius.service.d
+		put /etc/systemd/system/freeradius.service.d/old-settings.conf 0644 <<-END
+			[Service]
+			EnvironmentFile=
+			Environment="FREERADIUS_OPTIONS=-d $(recall freeradius_folder)"
+		END
+	fi
+	systemctl daemon-reload
+	if quiet systemctl enable freeradius && quiet systemctl restart freeradius; then
+		say "  Your old FreeRADIUS $(freeradius_version) runs again."
+	else
+		say "  Your old FreeRADIUS does not start. Look at: sudo freeradius -XC"
 	fi
 }
 # Only what the installer brought. Databases of others on this server are never touched.
