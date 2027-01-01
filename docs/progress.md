@@ -4,20 +4,31 @@ Last update: 1 January 2027
 
 ## Where to resume
 
-**Phase 1 is complete** and waits for the owner's review in [its pull request](https://github.com/moalmansor/easyradius/pull/129) (`phase-1-foundation` into `main`).
+**Phase 1 is complete and merged** ([pull request](https://github.com/moalmansor/easyradius/pull/129), 1 January 2027).
 
-After the merge:
+**Phase 2 is in progress** on the branch `phase-2-core`, [milestone 2](https://github.com/moalmansor/easyradius/milestone/3). Resume with the first open point of the list "Phase 2, step by step" below.
 
-1. Publish version 0.1.0: see [Publishing a version](development.md#publishing-a-version). It needs the secret `RELEASE_SIGNING_KEY`, which only the owner can create.
-2. Phase 2 starts only when the owner asks for it. First step: repeat the [version check](version-check.md), then create `phase-2-core` from `main`.
+Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret `RELEASE_SIGNING_KEY`, which only the owner can create ([how](development.md#publishing-a-version)).
+
+## Phase 2, step by step
+
+- [ ] Version and security check repeated
+- [ ] Database, login functions and FreeRADIUS configuration
+- [ ] Brands with guides in both languages
+- [ ] Routers, unknown routers, check
+- [ ] Plans, users, personal limits, vouchers, import, bulk work, undo, yearly change
+- [ ] Test a login, search, setup wizard, Getting started
+- [ ] Pages in both languages, help pages
+- [ ] Tests: API, login end-to-end, browsers
+- [ ] Checklist, guides, screenshots, pull request
 
 ## Phases
 
 | Phase | Branch | Status |
 |---|---|---|
 | 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
-| 1 Foundation and one-click installer | `phase-1-foundation` | Complete, [waiting for review](https://github.com/moalmansor/easyradius/pull/129) |
-| 2 Setup wizard and core management | `phase-2-core` | Not started |
+| 1 Foundation and one-click installer | `phase-1-foundation` | Complete, [merged](https://github.com/moalmansor/easyradius/pull/129) on 1 January 2027 |
+| 2 Setup wizard and core management | `phase-2-core` | In progress |
 | 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
 | 4 Secure Wi-Fi and directories | `phase-4-secure-wifi` | Not started |
