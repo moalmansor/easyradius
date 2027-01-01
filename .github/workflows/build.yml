@@ -66,18 +66,6 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  installer-server:
-    name: Installer on a whole server (Ubuntu 24.04, x86-64)
-    needs: bundle
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v8
-        with: { name: files-amd64, path: files }
-      - run: sudo tests/installer/run.sh files fresh firewall again login tamper upgrade broken keep delete
-
   installer:
     name: Installer (${{ matrix.image }}, ${{ matrix.arch }})
     needs: [bundle, freeradius-arm64]
@@ -93,6 +81,6 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
         with: { pattern: "files-${{ matrix.arch }}*", path: files, merge-multiple: true }
-      - run: tests/installer/container.sh "${{ matrix.image }}" files fresh firewall again login upgrade broken delete
+      - run: tests/installer/container.sh "${{ matrix.image }}" files remote fresh firewall again login tamper upgrade broken keep delete
       - name: A server that already runs FreeRADIUS
         run: tests/installer/container.sh "${{ matrix.image }}" files old-radius

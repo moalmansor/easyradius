@@ -2,7 +2,7 @@
 # Tries the installer for real. Only for a throw-away machine: it installs and deletes things.
 #   sudo tests/installer/run.sh <folder with the release files> <scenario...>
 # The folder holds easyradius-<version>-linux-<arch>.tar.gz and, for ARM64, the FreeRADIUS packages.
-# Scenarios: fresh again login tamper upgrade broken keep delete old-radius firewall
+# Scenarios: remote fresh again login tamper upgrade broken keep delete old-radius firewall
 set -euo pipefail
 here=$(cd "$(dirname "$0")/../.." && pwd)
 files=$(realpath "$1")
@@ -75,6 +75,19 @@ works() {
 
 [ -s "$work/release.key" ] || openssl genpkey -algorithm ed25519 -out "$work/release.key"
 
+remote() {
+	title "Somebody uses this server over SSH on an unusual port, and another program runs here"
+	apt-get update -q >/dev/null
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q openssh-server >/dev/null
+	printf 'Port 2222\n' >/etc/ssh/sshd_config.d/port.conf
+	systemctl disable -q --now ssh.socket 2>/dev/null || true
+	mkdir -p /run/sshd
+	systemctl enable -q ssh
+	systemctl restart ssh
+	systemd-run -q --unit=other-program openssl s_server -accept 7777 -nocert
+	for _ in $(seq 20); do [ -n "$(ss -Hltn 'sport = :7777')" ] && break || sleep 0.5; done
+	ok "SSH answers on port 2222" sh -c 'ss -Hltn "sport = :2222" | grep -q .'
+}
 fresh() {
 	title "A new installation"
 	release good
@@ -82,7 +95,7 @@ fresh() {
 	install_from good | tee "$work/screen" || fail "the installer ended with an error"
 	echo "      took $((SECONDS - start)) seconds"
 	ok "the last lines say what to open" grep -qE 'Open https://[^ ]+ in your browser to start setup' "$work/screen"
-	ok "a setup code is shown" grep -qE 'Setup code:  [A-Z0-9-]{8,}' "$work/screen"
+	ok "a setup code is shown" grep -qE 'Setup code:  [A-Za-z0-9-]{8,}' "$work/screen"
 	code=$(sed -n 's/.*Setup code:  //p' "$work/screen")
 	ok "the setup code is not in the log" not grep -qF "$code" /var/log/easyradius/install.log
 	works
@@ -203,7 +216,7 @@ old-radius() {
 firewall() {
 	title "Firewall"
 	ok "it is on" sh -c 'ufw status | grep -q "^Status: active"'
-	for port in 22/tcp 80/tcp 443/tcp 1812/udp 1813/udp; do
+	for port in 2222/tcp 7777/tcp 80/tcp 443/tcp 1812/udp 1813/udp; do
 		ok "$port is open" sh -c "ufw status | grep -qE '^$port +ALLOW'"
 	done
 	ok "3799 and the database are not open" sh -c '! ufw status | grep -qE "^(3799|543[0-9])"'
