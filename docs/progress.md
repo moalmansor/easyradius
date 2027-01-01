@@ -95,5 +95,5 @@ Accepted by merging Phase 0. Details are in [ADR 0011](decisions/0011-specificat
 
 - Now: the release signing key as a GitHub secret ([how](development.md#publishing-a-version)). Without it no release can be published.
 - For online payment after 1.0.0: merchant contracts and test access for ZainCash, FastPay and Qi Card.
-- The repository is private. `curl … install.sh | sudo bash` and the release downloads work for others only when it is public (before the pilot).
+- The repository is public since 1 January 2027. The one-line install works for others as soon as the first version is published. Its Docker images must then be made public, too.
 - One real router and a few phones and laptops for the pilot (Phase 3.5).
