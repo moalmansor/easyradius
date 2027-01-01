@@ -517,3 +517,11 @@ def test_other_organizations_see_nothing(boss, place):
     assert viewer("GET", "/reports/usage_user")["rows"] == [] and viewer("GET", "/dashboard")["bytes_today"] == 0
     viewer("POST", f"/sessions/{number}/disconnect", 404)
     viewer("GET", f"/users/{place.sara}/usage", 404)
+
+
+def test_command_port_of_a_router(boss, place):
+    """Empty means: the usual port of the brand. It can be chosen for a new router and changed later."""
+    made = boss("POST", "/devices", 201, name="Yard", address="10.0.0.9", brand="mikrotik", coa_port=1700)
+    assert made["coa_port"] == 1700
+    assert made["usual_coa_port"] == 3799
+    assert boss("PATCH", f"/devices/{made['id']}", coa_port=None)["coa_port"] is None

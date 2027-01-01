@@ -102,12 +102,75 @@
     "cable": "Your switch asks who it is before a cable works.",
     "server_address": "Your routers need this address. We write it into all setup instructions.",
     "logo": "Appears on printed vouchers, and later on the page for guests.",
-    "require_phone_code": "After the password you also type a 6-digit code from an app on your phone."
+    "require_phone_code": "After the password you also type a 6-digit code from an app on your phone.",
+    "data_allowance": "How much a person may download and upload together. 1 GB is about one hour of video in good quality. Empty means no limit.",
+    "data_period": "How often the person gets the full data allowance again. “Never” fits prepaid plans.",
+    "time_allowance": "How long a person may be online. Two devices at the same time count double. Empty means no limit.",
+    "time_period": "How often the person gets the full time again.",
+    "on_limit": "What happens when the data or the time is used up. We notice it with the next report of the router, usually within five minutes.",
+    "slow_download": "The download speed after the allowance is used up. 1 Mbps is enough for messages.",
+    "slow_upload": "The upload speed after the allowance is used up.",
+    "reset_day": "On this day of the month everybody on the plan gets the full allowance again.",
+    "reset_weekday": "On this day of the week everybody on the plan gets the full allowance again.",
+    "reset_hour": "At this time a new period starts, in the time zone of your organization.",
+    "no_data_limit": "This person may use as much data as they want, whatever the plan says.",
+    "no_time_limit": "This person may be online as long as they want, whatever the plan says.",
+    "own_data": "A data allowance only for this person. It starts again when the one of the plan does.",
+    "own_time": "A time allowance only for this person. It starts again when the one of the plan does.",
+    "device_coa_port": "Where the router listens when we tell it to disconnect somebody. Leave it empty for the usual port of the maker.",
+    "live_search": "Search for a name, a voucher code or a device address.",
+    "site_filter": "Shows only what happened at this site.",
+    "login_result": "Show all sign-ins, or only those that failed or worked.",
+    "history_period": "How far back the list goes.",
+    "history_device": "Shows only what came from this router.",
+    "report_period": "The days that the report counts.",
+    "report_first": "The report starts with this day.",
+    "report_last": "The report ends with this day. It is included.",
+    "report_plan": "Counts only people on this plan.",
+    "schedule_report": "Which report the email contains. It covers the time since the last one: the day, week or month before.",
+    "schedule_often": "How often we send the email.",
+    "schedule_day": "On which day the email is sent. In shorter months we take the last day.",
+    "schedule_time": "At what time we send the email.",
+    "schedule_form": "PDF is best for reading and printing, Excel for calculating.",
+    "schedule_language": "The language of the email and of the file.",
+    "schedule_to": "Who receives the report. These people don't need an account here.",
+    "schedule_on": "Switch it off to take a break without deleting the report.",
+    "special_name": "A name for the list, such as the holiday.",
+    "special_first": "The first day on which this counts.",
+    "special_last": "The last day on which this counts. Choose the same day for a single day.",
+    "special_kind": "Closed means nobody can connect. Other hours replace the normal hours of the plan.",
+    "special_start": "From this time on people can connect.",
+    "special_end": "At this time open connections end.",
+    "special_plan": "Only this plan follows the special day. “All plans” means every plan with allowed hours.",
+    "special_site": "The special day counts only at this site.",
+    "calendar_file": "Many schools and websites offer holidays as an .ics file. Calendar apps can export one, too.",
+    "message_usage_email": "We send an email to everybody with an email address, once at 80% and once at 100%.",
+    "message_usage_sms": "We send an SMS to everybody with a phone number. Your provider charges for each one.",
+    "message_end_email": "We send one email before the account ends.",
+    "message_end_sms": "We send one SMS before the account ends. Your provider charges for it.",
+    "message_days": "How many days before the end we send the message.",
+    "message_language": "All messages to users are sent in this language.",
+    "message_event": "Choose the message whose text you want to read or change.",
+    "message_way": "Email and SMS have their own texts. Keep an SMS short.",
+    "message_text_language": "Each language has its own text.",
+    "message_subject": "The first line that people see in their inbox.",
+    "message_body": "Write what you like. Words in curly brackets are filled in for each person.",
+    "sms_provider": "The company that sends your SMS. Most local companies work with “Another provider”.",
+    "sms_url": "Your provider shows this address in its instructions for developers. It must start with https.",
+    "sms_account": "Shown on the first page of your account at the provider.",
+    "sms_secret": "The key from the page of your provider. We store it encrypted and never show it again.",
+    "sms_sender": "What people see as the sender. Many countries allow only names that your provider has registered.",
+    "sms_country": "Put before phone numbers that start with 0, for example 964 for Iraq.",
+    "sms_to_field": "How your provider names the phone number in its instructions, for example “to”.",
+    "sms_text_field": "How your provider names the text, for example “message”.",
+    "sms_sender_field": "How your provider names the sender, for example “from”. Leave it empty if it has none.",
+    "sms_format": "How the message is packed. Most providers want JSON.",
+    "sms_test_to": "Your own phone number, so that you can see whether the message arrives."
   },
   "pages": {
     "home": {
       "title": "About the home page",
-      "text": "Here you see at a glance whether everything works.\nGreen means good. Yellow needs your attention soon. Red needs it now, and the line says what to do.\nThe server tries a real test login every minute."
+      "text": "Here you see at a glance whether everything works, who is online and how much is used.\nGreen means good. Yellow needs your attention soon. Red needs it now, and the line says what to do.\nPress a number to see what is behind it."
     },
     "settings": {
       "title": "About settings",
@@ -159,7 +222,7 @@
     },
     "plans": {
       "title": "About plans",
-      "text": "Make one plan for each group, such as Staff, Students and Guests.\nA change works for everyone on the plan from their next sign-in on.\nOne person needs something else? Open the user and change only their limits."
+      "text": "Make one plan for each group, such as Staff, Students and Guests.\nA change reaches people who are connected now within about a minute, if the router can do it.\nOne person needs something else? Open the user and change only their limits."
     },
     "plans_one": {
       "title": "About editing a plan",
@@ -208,6 +271,30 @@
     "vouchers": {
       "title": "About voucher cards",
       "text": "Your organization's name and logo are always on the cards. Change them under Organization.\nTry one card with a phone before you print many."
+    },
+    "calendar": {
+      "title": "About special days",
+      "text": "Special days only change plans that have allowed hours.\nOn a closed day nobody on these plans can connect. People who are connected are disconnected.\nA school can import the holidays of the whole year from a calendar file."
+    },
+    "sessions": {
+      "title": "About live connections",
+      "text": "You see everybody who is connected at this moment.\nThe used data is as new as the last report of the router, usually up to five minutes old.\nSomebody can't connect? The list of failed sign-ins below says why, and how to fix it."
+    },
+    "history": {
+      "title": "About the history",
+      "text": "“Connections” shows who was online, how long and how much data they used.\n“Sign-ins” shows every try, also those that were refused.\nSearch by device address to find out who used a certain phone."
+    },
+    "reports": {
+      "title": "About reports",
+      "text": "Choose a report and the days. The numbers come from the reports of your routers.\nThe files contain what you see, in your language.\n“Send by email” sends the newest numbers by itself, for example every Monday."
+    },
+    "messages": {
+      "title": "About messages to users",
+      "text": "Nothing is sent before you switch it on here.\nOnly people with an email address or a phone number get messages.\nYou can change every text. Press “Show an example” to see the result."
+    },
+    "sms": {
+      "title": "About SMS",
+      "text": "You need an account with a company that sends SMS. It charges for each message.\nCopy the values from its page, save, then send a test to your own phone."
     }
   }
 }

@@ -49,7 +49,9 @@
     "devices": "Routers",
     "guests": "Guests",
     "tools": "Help & tools",
-    "more": "More"
+    "more": "More",
+    "live": "Live",
+    "reports": "Reports"
   },
   "errors": {
     "offline": {
@@ -177,9 +179,9 @@
     "addAdmin": "Add a second admin in case you lose access",
     "numbers": {
       "online": "Online now",
-      "users": "Users",
       "failed": "Failed sign-ins today",
-      "routers": "Routers online"
+      "routers": "Routers online",
+      "used": "Used today"
     },
     "setup": {
       "title": "The setup is not finished",
@@ -196,7 +198,13 @@
       "backupsText": "Run this on the server:",
       "hide": "I don't need this",
       "open": "not done yet"
-    }
+    },
+    "usageToday": "Data today",
+    "top": "Who used the most today",
+    "allUsage": "Show everybody",
+    "busiest": "Busiest at {{hour}}. Yesterday in total: {{yesterday}}.",
+    "people_one": "1 person",
+    "people_other": "{{n}} people"
   },
   "health": {
     "unknown": "We could not check this.",
@@ -279,6 +287,14 @@
     "vouchers": {
       "title": "Voucher cards",
       "text": "What is printed besides the code"
+    },
+    "messages": {
+      "title": "Messages to users",
+      "text": "Warn people before their data or their time ends"
+    },
+    "sms": {
+      "title": "SMS",
+      "text": "The service that sends text messages, with a test button"
     }
   },
   "organization": {
@@ -712,6 +728,11 @@
       "days": "Days",
       "hours": "Hours",
       "minutes": "Minutes"
+    },
+    "short": {
+      "m": "{{m}} min",
+      "hm": "{{h}} h {{m}} min",
+      "h": "{{h}} h"
     }
   },
   "users": {
@@ -822,14 +843,14 @@
       "pause": {
         "title_one": "Pause {{n}} person?",
         "title_other": "Pause {{n}} people?",
-        "text": "New sign-ins are refused until you choose Resume. Connections that are open now stay open until they end.",
+        "text": "New sign-ins are refused until you choose Resume. Who is connected now is disconnected within about a minute.",
         "button_one": "Pause {{n}} person",
         "button_other": "Pause {{n}} people"
       },
       "disable": {
         "title_one": "Disable {{n}} person?",
         "title_other": "Disable {{n}} people?",
-        "text": "New sign-ins are refused until you choose Enable. Connections that are open now stay open until they end.",
+        "text": "New sign-ins are refused until you choose Enable. Who is connected now is disconnected within about a minute.",
         "button_one": "Disable {{n}} person",
         "button_other": "Disable {{n}} people"
       },
@@ -860,7 +881,7 @@
     }
   },
   "limits": {
-    "title": "Speed and devices",
+    "title": "Speed, devices and allowances",
     "text": "Only for this person. Leave a field empty to use the plan.",
     "down": "Download",
     "up": "Upload",
@@ -871,7 +892,11 @@
     "asPlan": "As in the plan",
     "noSpeedLimit": "No speed limit",
     "noDeviceLimit": "Any number of devices",
-    "nextLogin": "The change works from the next sign-in on."
+    "nextLogin": "Who is connected now gets the change within about a minute, if the router can do it. Otherwise it works from the next sign-in on.",
+    "data": "Data",
+    "time": "Time online",
+    "noDataLimit": "No data limit",
+    "noTimeLimit": "No time limit"
   },
   "methods": {
     "title": "Where this password works",
@@ -1094,7 +1119,7 @@
     "nobodyLeaves": "Everyone on these plans is in the file."
   },
   "plans": {
-    "text": "A plan decides the speed, the hours and how many devices. Each user has one plan.",
+    "text": "A plan sets the speed, the data, the hours and the number of devices. Each user has one plan.",
     "add": "Add a plan",
     "addText": "Start from an example and change what you like.",
     "addFirst": "Add your first plan",
@@ -1147,8 +1172,38 @@
     "support": {
       "no": "Your {{brand}} doesn't take a speed from here. Set the speed on the device itself.",
       "partial": "Your {{brand}} takes the speed only in some models or versions, or needs an extra step. Look at “What this device can do” on its page.",
-      "unverified": "We have not tested the speed limit with {{brand}} yet. Please try it once with a phone."
-    }
+      "unverified": "We have not tested the speed limit with {{brand}} yet. Please try it once with a phone.",
+      "noSlow": "Your {{brand}} can't change the speed of an open connection. The slow speed starts with the next sign-in.",
+      "noStop": "Your {{brand}} can't be told to disconnect somebody. The next sign-in is refused, but an open connection goes on.",
+      "tryLimit": "Stopping or slowing down may need an extra step on your {{brand}}. Try it once: open Live and press Disconnect."
+    },
+    "data": "Data allowance",
+    "time": "Time allowance",
+    "every": "Starts again every",
+    "period": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "total": "Never, one time only"
+    },
+    "per": {
+      "day": "{{much}} per day",
+      "week": "{{much}} per week",
+      "month": "{{much}} per month",
+      "total": "{{much}} in total"
+    },
+    "onLimit": "When the allowance is used up",
+    "block": "Stop the connection",
+    "blockText": "The person can't connect until the allowance starts again or you add more.",
+    "slow": "Slow down",
+    "slowText": "The person stays connected, at a low speed.",
+    "slow_down": "Slow download",
+    "slow_up": "Slow upload",
+    "again": "When the allowance starts again",
+    "resetDay": "Day of the month",
+    "shortMonth": "In shorter months: on the last day.",
+    "resetWeekday": "Day of the week",
+    "resetHour": "Time of day"
   },
   "devices": {
     "title": "Routers & access points",
@@ -1233,7 +1288,8 @@
         "text": "Somebody in your network could then pretend to be this server and let strangers in. Do this only until the router is updated.",
         "button": "Allow anyway"
       }
-    }
+    },
+    "coaPort": "Port for our commands"
   },
   "sites": {
     "title": "Sites",
@@ -1392,7 +1448,8 @@
     "until": "Can stay until",
     "sent": "What the router gets",
     "nothingSent": "Only the yes. This brand takes no limits from here, or the plan has none.",
-    "open": "Open {{name}}"
+    "open": "Open {{name}}",
+    "slowed": "The allowance is used up, so this person gets the slow speed."
   },
   "search": {
     "title": "Search",
@@ -1404,7 +1461,8 @@
       "device": "Router",
       "plan": "Plan",
       "session": "Online now"
-    }
+    },
+    "history": "Search in the history, too"
   },
   "connections": {
     "secure_wifi": {
@@ -1561,7 +1619,11 @@
       },
       "3": {
         "name": "Records",
-        "text": "who signed in, when, and why a sign-in was refused."
+        "text": "who signed in, when, for how long and how much data they used, and why a sign-in was refused."
+      },
+      "4": {
+        "name": "Watches allowances.",
+        "text": "When the data or the time is used up, it tells your router to slow down or to disconnect."
       }
     },
     "router": {
@@ -1613,8 +1675,8 @@
     "know": {
       "title": "Good to know",
       "1": {
-        "name": "A change works from the next sign-in on.",
-        "text": "Who is connected now keeps the old speed until then."
+        "name": "A change reaches open connections within about a minute.",
+        "text": "This needs a router that takes commands from here. With other routers it works from the next sign-in on."
       },
       "2": {
         "name": "Company laptops with Windows 11",
@@ -1623,7 +1685,339 @@
       "3": {
         "name": "If this server is off,",
         "text": "your router decides what happens to new sign-ins. Each router's page shows “If this server can't be reached”."
+      },
+      "4": {
+        "name": "Somebody can use a little more than the allowance.",
+        "text": "Most routers report the used data only every few minutes. We notice the limit with the next report."
       }
     }
+  },
+  "chart": {
+    "table": "Show as table",
+    "chart": "Show as chart",
+    "keys": "Time runs from left to right. Use the arrow keys to read each value."
+  },
+  "live": {
+    "byItself": "This list updates by itself.",
+    "isPaused": "Updates are paused.",
+    "pause": "Pause updates",
+    "goOn": "Continue updates",
+    "history": "History",
+    "allSites": "All sites",
+    "nobodyFound": "Nobody online matches this",
+    "nobodyFoundText": "Try fewer letters, or look in the history.",
+    "empty": "Nobody is online now",
+    "emptyText": "As soon as somebody connects, you see them here. Does somebody have a problem? Look at the sign-ins.",
+    "seeLogins": "Show sign-ins",
+    "failed": "Failed sign-ins",
+    "noFailed": "No failed sign-ins.",
+    "allFailed": "Show all failed sign-ins",
+    "nobody": "Unknown",
+    "voucher": "Voucher {{code}}",
+    "who": "Who",
+    "since": "Online for",
+    "address": "Address",
+    "data": "Data",
+    "speed": {
+      "slow": "Slow: the allowance is used up",
+      "custom": "Speed changed by an admin"
+    },
+    "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect {{name}}?",
+    "disconnectText": "The connection ends now. The person can sign in again. To keep somebody out, pause or disable the user.",
+    "disconnectDone": "Disconnected.",
+    "speedDone": "The speed was changed.",
+    "changeSpeed": "Change speed",
+    "speedTitle": "Change the speed of {{name}}",
+    "speedText": "Only for this connection. The next sign-in gets the normal speed again.",
+    "speedHint": "If the router can't do this, we tell you and offer to disconnect instead.",
+    "speedOfPlan": "Back to normal speed",
+    "noSpeed": "Change the limits of the person or of the plan instead. They work from the next sign-in on.",
+    "notDone": "That did not work",
+    "disconnectInstead": "Disconnect instead",
+    "result": {
+      "refused": {
+        "title": "The router refused the command.",
+        "fix": "Check that it accepts commands from this server. Each router's page shows the setup instructions."
+      },
+      "no_answer": {
+        "title": "The router did not answer.",
+        "fix": "Is it switched on? Check that commands from this server are turned on in the router, and that no firewall blocks port 3799 on it."
+      },
+      "failed": {
+        "title": "We could not send the command.",
+        "fix": "Look at System health on the home page, then try again."
+      },
+      "not_supported": {
+        "title": "This router can't do that.",
+        "fix": "Its maker does not offer it. You can disable the user, so that the next sign-in is refused."
+      },
+      "over": {
+        "title": "This connection has already ended.",
+        "fix": "There is nothing more to do."
+      }
+    },
+    "reasonAndFix": "Reason and how to fix it",
+    "historyText": "Connections and sign-ins, as long as they are kept.",
+    "connections": "Connections",
+    "logins": "Sign-ins",
+    "allResults": "All",
+    "onlyFailed": "Only failed",
+    "onlyOk": "Only successful",
+    "allRouters": "All routers",
+    "days90": "Last 90 days",
+    "oneUser": "You see only one person.",
+    "howLong": "How long",
+    "nothing": "Nothing found",
+    "nothingText": "Choose a longer time, or search for something else.",
+    "end": {
+      "other": "Ended",
+      "silence": "Ended: the router sent no more reports",
+      "restart": "Ended: the router restarted",
+      "User-Request": "The person left",
+      "Lost-Carrier": "The device went out of range",
+      "Lost-Service": "The signal was lost",
+      "Idle-Timeout": "Not used for a while",
+      "Session-Timeout": "The time was over",
+      "Admin-Reset": "Disconnected by an admin or a limit"
+    },
+    "online_one": "1 connection is open.",
+    "online_other": "{{n}} connections are open."
+  },
+  "usage": {
+    "disconnectNow": "Disconnect now",
+    "addData": "Add 1 GB more",
+    "addTime": "Add 1 hour more",
+    "reset": "Start the allowance again",
+    "resetTitle": "Start the allowance of {{name}} again?",
+    "resetText": "The used data and time of this period count as zero. The reports keep the real numbers.",
+    "data": {
+      "day": "Data today",
+      "week": "Data this week",
+      "month": "Data this month",
+      "total": "Data in total"
+    },
+    "time": {
+      "day": "Time online today",
+      "month": "Time online this month",
+      "total": "Time online in total"
+    },
+    "noLimit": "{{used}} used. No limit.",
+    "of": "{{used}} of {{limit}} used",
+    "full": {
+      "block": "Used up: the person can't connect",
+      "slow": "Used up: slow speed"
+    },
+    "extra": "Includes {{more}} that an admin added.",
+    "again": "Starts again on {{when}}.",
+    "never": "It does not start again by itself.",
+    "days": "Data per day",
+    "now": "Connections now",
+    "phones": "Phones and computers",
+    "noPhones": "None seen yet.",
+    "lastSeen": "Last seen",
+    "firstSeen": "First seen",
+    "history": "Show the whole history"
+  },
+  "reports": {
+    "text": "Who used how much, when it is busy, and why sign-ins failed.",
+    "title": {
+      "usage_user": "Usage by person",
+      "usage_plan": "Usage by plan",
+      "usage_site": "Usage by site",
+      "usage_day": "Usage by day",
+      "busiest_hours": "Busiest hours",
+      "failed_logins": "Failed sign-ins"
+    },
+    "column": {
+      "user": "Name",
+      "plan": "Plan",
+      "site": "Site",
+      "day": "Day",
+      "hour": "Hour",
+      "people": "People",
+      "connections": "Connections",
+      "time": "Time online",
+      "down": "Download",
+      "up": "Upload",
+      "total": "Data",
+      "average_people": "People on average",
+      "reason": "Reason",
+      "times": "Times",
+      "last": "Last time"
+    },
+    "none": "None",
+    "period": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "week": "Last 7 days",
+      "last30": "Last 30 days",
+      "month": "This month",
+      "lastMonth": "Last month",
+      "own": "Choose the days …"
+    },
+    "first": "First day",
+    "last": "Last day",
+    "empty": "No data for these days",
+    "emptyText": "Choose other days. The numbers appear as soon as somebody connects.",
+    "cut": "Only the first rows are shown. The Excel and CSV files have more.",
+    "download": "Download",
+    "form": {
+      "xlsx": "Excel",
+      "pdf": "PDF",
+      "csv": "CSV"
+    },
+    "byEmail": "Send by email",
+    "byEmailText": "We send the report again and again, always with the newest numbers.",
+    "scheduled": "Reports by email",
+    "frequency": {
+      "daily": "Every day",
+      "weekly": "Every week",
+      "monthly": "Every month"
+    },
+    "next": "Next: {{when}}",
+    "off": "Switched off",
+    "stopTitle": "Delete “{{name}}” by email?",
+    "stopText": "Nobody receives this report by email any more. The report itself stays on this page.",
+    "stopped": "The report is no longer sent.",
+    "setUpEmail": "Set up email",
+    "which": "Report",
+    "often": "How often",
+    "day": "Day",
+    "at": "Time of day",
+    "fileKind": "Kind of file",
+    "to": "Send to",
+    "toHint": "One email address per line.",
+    "on": "Send this report",
+    "zone": "All times are in the time zone"
+  },
+  "calendar": {
+    "title": "Special days",
+    "text": "Holidays and days with other hours, for plans with allowed hours.",
+    "add": "Add a special day",
+    "edit": "Change a special day",
+    "import": "Import a calendar",
+    "importText": "Choose a holiday calendar (.ics). You choose the days before anything is saved.",
+    "affects": "These days change the hours of: {{plans}}. All other plans work as usual.",
+    "affectsNone": "No plan has allowed hours yet, so special days change nothing. Open a plan and choose “Only allow certain hours” first.",
+    "openPlans": "Open the plans",
+    "empty": "No special days yet",
+    "emptyText": "Add holidays, so that the Wi-Fi stays closed on them. Or give one day other hours.",
+    "range": "{{first}} to {{last}}",
+    "what": "What happens",
+    "closed": "Closed",
+    "closedText": "Nobody on these plans can connect.",
+    "otherHours": "Other hours",
+    "otherHoursText": "Only these hours count on this day.",
+    "openFrom": "Open {{start}} to {{end}}",
+    "for": "For",
+    "everybody": "All plans with hours",
+    "showPast": "Show past days, too",
+    "hidePast": "Hide past days",
+    "deleted": "The special day was deleted.",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteText": "The normal hours of each plan count on this day again.",
+    "example": "Eid holiday",
+    "file": "Calendar file (.ics)",
+    "chooseDays": "Choose the days on which it is closed:",
+    "there": "already in the list",
+    "save_one": "Add 1 day",
+    "save_other": "Add {{n}} days"
+  },
+  "messages": {
+    "when": "What we send",
+    "missing": {
+      "email": "Email is not set up yet, so no emails are sent.",
+      "sms": "SMS is not set up yet. You need an account with an SMS provider."
+    },
+    "setUp": {
+      "email": "Set up email",
+      "sms": "Set up SMS"
+    },
+    "usage": "When 80% and when 100% of the allowance is used",
+    "expiring": "Before the account ends",
+    "byEmail": "By email",
+    "bySms": "By SMS",
+    "days": "Days before the end",
+    "language": "Language of the messages",
+    "texts": "Texts",
+    "event": "Message",
+    "way": "Sent by",
+    "events": {
+      "usage_80": "80% of the allowance is used",
+      "usage_100": "The allowance is used up",
+      "expiring": "The account ends soon",
+      "report": "Report",
+      "other": "Other message"
+    },
+    "subject": "Subject",
+    "body": "Text",
+    "preview": "Show an example",
+    "reset": "Use our text again",
+    "words": "Words that we fill in",
+    "example": "This is how it looks for an example person:",
+    "word": {
+      "name": "Name of the person",
+      "organization": "Name of your organization",
+      "plan": "Name of the plan",
+      "used": "How much is used",
+      "limit": "The whole allowance",
+      "left": "How much is left",
+      "percent": "Used part in percent",
+      "starts_again": "When the allowance starts again",
+      "end": "Last day of the account",
+      "days": "Days until the end"
+    },
+    "last": "Last messages",
+    "none": "Nothing was sent yet.",
+    "recipient": "To",
+    "status": {
+      "queued": "Waiting",
+      "sent": "Sent",
+      "failed": "Not sent"
+    },
+    "error": {
+      "email_not_set_up": "Email is not set up.",
+      "email_sign_in_refused": "The mail server refused the password.",
+      "email_server_unreachable": "The mail server did not answer.",
+      "email_address_refused": "The mail server refused the address.",
+      "email_certificate": "The certificate of the mail server is not valid.",
+      "email_no_encryption": "The mail server does not offer this protection.",
+      "sms_not_set_up": "SMS is not set up.",
+      "sms_sign_in_refused": "The SMS provider refused the secret key.",
+      "sms_unreachable": "The SMS provider did not answer.",
+      "sms_refused": "The SMS provider refused the message. Check the phone number."
+    },
+    "parts_one": "Counts as 1 SMS.",
+    "parts_other": "Counts as {{n}} SMS. Each one costs money."
+  },
+  "sms": {
+    "provider": "SMS provider",
+    "other": "Another provider",
+    "url": "Web address for sending",
+    "account": {
+      "twilio": "Account SID",
+      "vonage": "API key"
+    },
+    "secret": {
+      "twilio": "Auth token",
+      "unifonic": "App SID",
+      "vonage": "API secret",
+      "other": "Secret key"
+    },
+    "secretKept": "A key is saved. Leave this empty to keep it.",
+    "sender": "Sender name or number",
+    "country": "Country code",
+    "toField": "Name of the field for the phone number",
+    "textField": "Name of the field for the text",
+    "senderField": "Name of the field for the sender",
+    "format": "Format",
+    "form": "Form",
+    "otherText": "The page of your provider for developers shows these names. We send the secret key as “Authorization: Bearer”.",
+    "testSent": "The provider accepted the test message. Look at the phone.",
+    "removed": "SMS was removed.",
+    "remove": "Remove SMS",
+    "sendTest": "Send a test message",
+    "saveFirst": "Save the provider first. Then you can send a test."
   }
 }

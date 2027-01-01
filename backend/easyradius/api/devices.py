@@ -86,6 +86,7 @@ class DeviceFields(Shape):
     site_id: UUID | None = None
     location_note: Text | None = None
     interim_seconds: Annotated[int, Field(ge=60, le=3600)] = 300
+    coa_port: Annotated[int, Field(ge=1, le=65535)] | None = None
 
 
 class DeviceNew(DeviceFields):
@@ -386,7 +387,7 @@ def create(data: DeviceNew, who: Manager) -> DeviceInfo:
     site = data.site_id or who.db.scalars(select(Site.id).order_by(Site.id).limit(1)).one()
     if who.db.get(Site, site) is None:
         raise AppError("not_found", field="site_id")
-    fields = data.model_dump(include={"kind", "name", "address", "location_note", "interim_seconds"})
+    fields = data.model_dump(include={"kind", "name", "address", "location_note", "interim_seconds", "coa_port"})
     device = Device(id=UUID(bytes=crypto.random_id()), tenant_id=who.tenant.id, site_id=site, **fields)
     _set_brand(who, device, data.brand, data.model)
     password = access.new_device_password()

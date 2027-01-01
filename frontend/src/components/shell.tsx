@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
+  ChartColumn,
   CircleHelp,
   Ellipsis,
   House,
@@ -12,6 +13,7 @@ import {
   Ticket,
   UserRound,
   Users,
+  Wifi,
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -101,12 +103,14 @@ export function useTitle(title: string) {
 const HELP_PAGES: [RegExp, string][] = [
   [/\/settings\/([a-z-]+)$/, "$1"],
   [/\/users\/(import|year-change)$/, "$1"],
+  [/\/plans\/calendar$/, "calendar"],
+  [/\/sessions\/history$/, "history"],
   [/\/devices\/new$/, "device_new"],
   [/\/server-down$/, "server_down"],
   [/\/tools\/test$/, "test"],
   [/\/help\/limits$|^\/tools$/, "tools"],
   [/^\/(users|plans|devices)\/.+$/, "$1_one"],
-  [/^\/(users|plans|devices|guests|setup|account|settings)(\/.*)?$/, "$1"],
+  [/^\/(users|plans|devices|sessions|reports|guests|setup|account|settings)(\/.*)?$/, "$1"],
 ];
 
 function helpKey(path: string): string {
@@ -199,8 +203,10 @@ function usePlaces(): Place[] {
     { to: "/", icon: House, label: t("menu.home"), phone: true },
     { to: "/users", icon: Users, label: t("menu.users"), phone: true },
     { to: "/plans", icon: BookOpen, label: t("menu.plans") },
-    { to: "/devices", icon: Router, label: t("menu.devices"), phone: true },
+    { to: "/sessions", icon: Wifi, label: t("menu.live"), phone: true },
+    { to: "/devices", icon: Router, label: t("menu.devices") },
     { to: "/guests/vouchers", icon: Ticket, label: t("menu.guests") },
+    { to: "/reports", icon: ChartColumn, label: t("menu.reports") },
     { to: "/tools", icon: LifeBuoy, label: t("menu.tools") },
     ...(settings ? [{ to: "/settings", icon: Settings, label: t("menu.settings") }] : []),
   ];

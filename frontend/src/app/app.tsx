@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { Component, type ReactNode, useEffect, useState } from "react";
+import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { ErrorBox, Loading, PageHeader } from "../components/basics";
@@ -14,6 +14,7 @@ import { DevicePage, DevicesPage, NewDevicePage, ServerDownPage } from "../featu
 import { EmailPage } from "../features/email";
 import { HomePage } from "../features/home";
 import { ImportPage, YearChangePage } from "../features/import";
+import { HistoryPage, LivePage } from "../features/live";
 import { OrganizationPage } from "../features/organization";
 import { NewPlanPage, PlanPage, PlansPage } from "../features/plans";
 import { SecurityPage } from "../features/security";
@@ -26,6 +27,12 @@ import { VoucherSettingsPage, VouchersPage } from "../features/vouchers";
 import { WizardPage, WizardStart } from "../features/wizard";
 import { ApiError, api, onSignedOut } from "../lib/api";
 import { MeProvider, useMay, useMeQuery } from "./me";
+
+// Opened less often: loaded when needed.
+const ReportsPage = lazy(async () => ({ default: (await import("../features/reports")).ReportsPage }));
+const MessagesPage = lazy(async () => ({ default: (await import("../features/messages")).MessagesPage }));
+const SmsPage = lazy(async () => ({ default: (await import("../features/messages")).SmsPage }));
+const CalendarPage = lazy(async () => ({ default: (await import("../features/calendar")).CalendarPage }));
 
 function makeClient() {
   return new QueryClient({
@@ -57,7 +64,15 @@ function SignedIn() {
               <Outlet />
             </WizardShell>
           ) : (
-            <Shell>{me.data.must_set_two_factor ? <TwoFactorFirst /> : <Outlet />}</Shell>
+            <Shell>
+              {me.data.must_set_two_factor ? (
+                <TwoFactorFirst />
+              ) : (
+                <Suspense fallback={<Loading />}>
+                  <Outlet />
+                </Suspense>
+              )}
+            </Shell>
           )}
         </Overlays>
       </MeProvider>
@@ -137,7 +152,11 @@ export function Pages() {
         <Route path="/users/:id" element={<UserPage />} />
         <Route path="/plans" element={<PlansPage />} />
         <Route path="/plans/new" element={needs("plans.manage", <NewPlanPage />)} />
+        <Route path="/plans/calendar" element={<CalendarPage />} />
         <Route path="/plans/:id" element={<PlanPage />} />
+        <Route path="/sessions" element={<LivePage />} />
+        <Route path="/sessions/history" element={<HistoryPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
         <Route path="/devices" element={<DevicesPage />} />
         <Route path="/devices/new" element={needs("devices.manage", <NewDevicePage />)} />
         <Route path="/devices/:id" element={<DevicePage />} />
@@ -160,6 +179,8 @@ export function Pages() {
         <Route path="/settings/server" element={manage(<ServerPage />)} />
         <Route path="/settings/vouchers" element={manage(<VoucherSettingsPage />)} />
         <Route path="/settings/security" element={manage(<SecurityPage />)} />
+        <Route path="/settings/sms" element={manage(<SmsPage />)} />
+        <Route path="/settings/messages" element={needs("messages.manage", <MessagesPage />)} />
         <Route path="/settings/email" element={manage(<EmailPage />)} />
         <Route
           path="/settings/web-certificate"

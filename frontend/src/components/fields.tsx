@@ -347,14 +347,15 @@ export function NoteField({
   name,
   value,
   onChange,
-}: Common & { value: string; onChange: (value: string) => void }) {
+  rows = 3,
+}: Common & { value: string; onChange: (value: string) => void; rows?: number }) {
   return (
     <Field label={label} help={help} hint={hint} error={messageFor(error, name)}>
       {(a) => (
         <textarea
           name={name}
           dir="auto"
-          rows={3}
+          rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           {...a}

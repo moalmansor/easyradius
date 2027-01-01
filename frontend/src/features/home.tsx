@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useMay, useMe } from "../app/me";
 import { Button, Card, ErrorBox, LINKS, Loading, Ltr, Notice, PageHeader, State } from "../components/basics";
+import { BarChart, Meter } from "../components/chart";
 import { useGet } from "../components/lists";
 import { useChange } from "../components/overlays";
 import { useTitle } from "../components/shell";
 import { api, type Check, type Health } from "../lib/api";
-import { useFormat } from "../lib/format";
-import { UnknownDevices } from "./devices";
+import { useFormat, useMany } from "../lib/format";
+import { UnknownDevices, useSites } from "./devices";
+import { SitePicker, Who } from "./live";
 import { useWizard } from "./wizard";
 
 /** Morning, afternoon or evening where the organization is. */
@@ -59,31 +62,100 @@ function Tile({ to, name, value }: { to: string | null; name: string; value: str
 interface Numbers {
   users: number;
   online: number;
+  bytes_today: number;
+  bytes_yesterday: number;
   failed_today: number;
   routers: number;
   routers_online: number;
+  hours: { hour: number; bytes: number; people: number }[];
+  top: { user_id: string | null; kind: string | null; name: string; bytes: number }[];
 }
 
-function NumbersRow() {
+/** Online now, used today, the day hour by hour, and who used the most. */
+function Today() {
   const { t } = useTranslation();
+  const many = useMany();
   const format = useFormat();
-  const numbers = useGet<Numbers>(["dashboard"], "/dashboard", { every: 30_000 });
+  const { organization } = useMe();
+  const sites = useSites();
+  const [site, setSite] = useState("");
+  const numbers = useGet<Numbers>(["dashboard", site], `/dashboard${site && `?site=${site}`}`, {
+    every: 30_000,
+  });
   const data = numbers.data;
+  const at = site && `&site=${site}`;
   const tiles = [
-    ["online", "/users?status=online", data && format.number(data.online)],
-    ["users", "/users", data && format.number(data.users)],
-    ["failed", null, data && format.number(data.failed_today)],
+    ["online", `/sessions?${at.slice(1)}`, data && format.number(data.online)],
+    ["used", `/reports?period=today${at}`, data && format.bytes(data.bytes_today)],
+    [
+      "failed",
+      `/sessions/history?view=logins&result=failed&days=1${at}`,
+      data && format.number(data.failed_today),
+    ],
     ["routers", "/devices", data && `${format.number(data.routers_online)} / ${format.number(data.routers)}`],
   ] as const;
   if (numbers.isError) return <ErrorBox error={numbers.error} again={numbers.refetch} />;
+  const passed = new Date().toLocaleString("en", {
+    hour: "numeric",
+    hourCycle: "h23",
+    timeZone: organization.time_zone,
+  });
+  const bars = Array.from({ length: Number(passed) + 1 }, (_, hour) => {
+    const found = data?.hours.find((h) => h.hour === hour);
+    const label = format.hour(hour);
+    return {
+      key: String(hour),
+      label,
+      value: found?.bytes ?? 0,
+      detail: `${label}: ${format.bytes(found?.bytes ?? 0)} · ${many("home.people", found?.people ?? 0)}`,
+    };
+  });
+  const busiest = [...bars].sort((x, y) => y.value - x.value)[0];
   return (
-    <ul className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {tiles.map(([key, to, value]) => (
-        <li key={key}>
-          <Tile to={to} name={t(`home.numbers.${key}`)} value={value ?? "–"} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <div className="mb-4 max-w-80 empty:hidden">
+        <SitePicker sites={sites.data} value={site} onChange={setSite} />
+      </div>
+      <ul className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {tiles.map(([key, to, value]) => (
+          <li key={key}>
+            <Tile to={to} name={t(`home.numbers.${key}`)} value={value ?? "–"} />
+          </li>
+        ))}
+      </ul>
+      {data && data.bytes_today > 0 && (
+        <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+          <Card title={t("home.usageToday")}>
+            <BarChart
+              title={t("home.usageToday")}
+              bars={bars}
+              show={format.bytes}
+              head={[t("reports.column.hour"), t("reports.column.total")]}
+              note={t("home.busiest", {
+                hour: busiest?.label ?? "",
+                yesterday: format.bytes(data.bytes_yesterday),
+              })}
+            />
+          </Card>
+          <Card title={t("home.top")}>
+            <ul className="space-y-3">
+              {data.top.map((one) => (
+                <li key={one.user_id ?? one.name}>
+                  <div className="flex items-center justify-between gap-3">
+                    <Who of={one} />
+                    <span className="whitespace-nowrap">{format.bytes(one.bytes)}</span>
+                  </div>
+                  <Meter value={one.bytes} max={data.top[0]?.bytes ?? 1} label={one.name} />
+                </li>
+              ))}
+            </ul>
+            <Link to={`/reports?period=today${at}`} className={`${LINKS.quiet} mt-2`}>
+              {t("home.allUsage")}
+            </Link>
+          </Card>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -227,7 +299,7 @@ export function HomePage() {
       {manage && <ContinueSetup />}
       <UnknownDevices />
       <Alerts />
-      <NumbersRow />
+      <Today />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <GettingStarted />
         <Card title={t("home.health")}>

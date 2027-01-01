@@ -13,12 +13,12 @@ import {
   SelectField,
   TextField,
 } from "../components/fields";
-import { Form } from "../components/form";
+import { Advanced, Form } from "../components/form";
 import { Facts, Loaded, useGet } from "../components/lists";
 import { Modal, useChange } from "../components/overlays";
 import { useTitle } from "../components/shell";
 import { ApiError, api, type Hours, type Plan, type PlanFields } from "../lib/api";
-import { useDuration, useFormat, useMany } from "../lib/format";
+import { useDuration, useFormat, useMany, useTime } from "../lib/format";
 import { isolate, usePlans } from "./users";
 
 const HOUR = 3600;
@@ -28,6 +28,16 @@ const EMPTY: PlanFields = {
   down_kbps: null,
   up_kbps: null,
   max_devices: null,
+  data_limit_bytes: null,
+  data_period: "month",
+  time_limit_seconds: null,
+  time_period: "day",
+  reset_day: 1,
+  reset_weekday: 1,
+  reset_hour: 0,
+  on_limit: "block",
+  slow_down_kbps: null,
+  slow_up_kbps: null,
   valid_for_seconds: null,
   valid_from: "first_login",
   hours: [],
@@ -41,9 +51,13 @@ export function usePlanLine() {
   const many = useMany();
   const format = useFormat();
   const duration = useDuration();
+  const time = useTime();
   return (plan: PlanFields) =>
     [
       plan.down_kbps ? format.speed(plan.down_kbps) : t("plans.noSpeedLimit"),
+      plan.data_limit_bytes &&
+        t(`plans.per.${plan.data_period}`, { much: format.bytes(plan.data_limit_bytes) }),
+      plan.time_limit_seconds && t(`plans.per.${plan.time_period}`, { much: time(plan.time_limit_seconds) }),
       plan.max_devices && many("plans.deviceCount", plan.max_devices),
       plan.valid_for_seconds && duration(plan.valid_for_seconds),
     ]
@@ -64,11 +78,17 @@ export function PlansPage() {
         title={t("menu.plans")}
         text={t("plans.text")}
         action={
-          manage &&
           plans.data?.length !== 0 && (
-            <Link to="/plans/new" className={LINKS.primary}>
-              {t("plans.add")}
-            </Link>
+            <>
+              <Link to="/plans/calendar" className={LINKS.plain}>
+                {t("calendar.title")}
+              </Link>
+              {manage && (
+                <Link to="/plans/new" className={LINKS.primary}>
+                  {t("plans.add")}
+                </Link>
+              )}
+            </>
           )
         }
       />
@@ -253,6 +273,11 @@ function PlanForm({
         <p className="text-muted">{t("plans.moreLater")}</p>
       ) : (
         <>
+          <AllowanceFields
+            data={data}
+            error={save.error}
+            onChange={(next) => setData({ ...data, ...next })}
+          />
           <NumberField
             label={t("limits.devices")}
             help="devices_at_once"
@@ -291,6 +316,179 @@ function PlanForm({
         </>
       )}
     </Form>
+  );
+}
+
+/** Data and time per day, week or month, and what happens at the limit. */
+function AllowanceFields({
+  data,
+  error,
+  onChange,
+}: {
+  data: PlanFields;
+  error: unknown;
+  onChange: (next: Partial<PlanFields>) => void;
+}) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const [open, setOpen] = useState(false);
+  const limited = data.data_limit_bytes !== null || data.time_limit_seconds !== null;
+  const periods = [
+    ...(data.data_limit_bytes === null ? [] : [data.data_period]),
+    ...(data.time_limit_seconds === null ? [] : [data.time_period]),
+  ];
+  const again = periods.some((period) => period !== "total");
+  return (
+    <>
+      <div className="grid items-end gap-3 sm:grid-cols-2">
+        <NumberField
+          label={t("plans.data")}
+          help="data_allowance"
+          name="data_limit_bytes"
+          unit="GB"
+          factor={1_000_000_000}
+          empty={t("common.unlimited")}
+          error={error}
+          value={data.data_limit_bytes}
+          onChange={(value) => onChange({ data_limit_bytes: value })}
+        />
+        {data.data_limit_bytes !== null && (
+          <SelectField
+            label={t("plans.every")}
+            help="data_period"
+            name="data_period"
+            value={data.data_period}
+            onChange={(e) => onChange({ data_period: e.target.value as PlanFields["data_period"] })}
+          >
+            {(["day", "week", "month", "total"] as const).map((period) => (
+              <option key={period} value={period}>
+                {t(`plans.period.${period}`)}
+              </option>
+            ))}
+          </SelectField>
+        )}
+      </div>
+      <div className="grid items-end gap-3 sm:grid-cols-2">
+        <NumberField
+          label={t("plans.time")}
+          help="time_allowance"
+          name="time_limit_seconds"
+          unit={t("duration.names.hours")}
+          factor={3600}
+          empty={t("common.unlimited")}
+          error={error}
+          value={data.time_limit_seconds}
+          onChange={(value) => onChange({ time_limit_seconds: value })}
+        />
+        {data.time_limit_seconds !== null && (
+          <SelectField
+            label={t("plans.every")}
+            help="time_period"
+            name="time_period"
+            value={data.time_period}
+            onChange={(e) => onChange({ time_period: e.target.value as PlanFields["time_period"] })}
+          >
+            {(["day", "month", "total"] as const).map((period) => (
+              <option key={period} value={period}>
+                {t(`plans.period.${period}`)}
+              </option>
+            ))}
+          </SelectField>
+        )}
+      </div>
+      {limited && (
+        <ChoiceField
+          label={t("plans.onLimit")}
+          help="on_limit"
+          name="on_limit"
+          value={data.on_limit}
+          onChange={(on_limit) =>
+            onChange({
+              on_limit,
+              ...(on_limit === "slow" && {
+                slow_down_kbps: data.slow_down_kbps ?? 1000,
+                slow_up_kbps: data.slow_up_kbps ?? 1000,
+              }),
+            })
+          }
+          choices={[
+            { value: "block", title: t("plans.block"), text: t("plans.blockText") },
+            { value: "slow", title: t("plans.slow"), text: t("plans.slowText") },
+          ]}
+        />
+      )}
+      {limited && data.on_limit === "slow" && (
+        <div className="grid grid-cols-2 gap-3">
+          {(["down", "up"] as const).map((way) => (
+            <NumberField
+              key={way}
+              required
+              label={t(`plans.slow_${way}`)}
+              help={way === "down" ? "slow_download" : "slow_upload"}
+              name={`slow_${way}_kbps`}
+              unit="Mbps"
+              factor={1000}
+              error={error}
+              value={data[`slow_${way}_kbps`]}
+              onChange={(value) => onChange({ [`slow_${way}_kbps`]: value })}
+            />
+          ))}
+        </div>
+      )}
+      {limited && again && (
+        <Advanced
+          title={t("plans.again")}
+          open={open}
+          onToggle={() => setOpen(!open)}
+          changed={data.reset_hour !== 0 || data.reset_day !== 1 || data.reset_weekday !== 1}
+        >
+          {periods.includes("month") && (
+            <SelectField
+              label={t("plans.resetDay")}
+              help="reset_day"
+              name="reset_day"
+              value={data.reset_day}
+              hint={data.reset_day > 28 ? t("plans.shortMonth") : undefined}
+              onChange={(e) => onChange({ reset_day: Number(e.target.value) })}
+            >
+              {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+                <option key={day} value={day}>
+                  {format.number(day)}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          {periods.includes("week") && (
+            <SelectField
+              label={t("plans.resetWeekday")}
+              help="reset_weekday"
+              name="reset_weekday"
+              value={data.reset_weekday}
+              onChange={(e) => onChange({ reset_weekday: Number(e.target.value) })}
+            >
+              {ALL_WEEK.map((day) => (
+                <option key={day} value={day}>
+                  {format.weekdayName(day)}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <SelectField
+            label={t("plans.resetHour")}
+            help="reset_hour"
+            name="reset_hour"
+            value={data.reset_hour}
+            onChange={(e) => onChange({ reset_hour: Number(e.target.value) })}
+          >
+            {Array.from({ length: 24 }, (_, hour) => hour).map((hour) => (
+              <option key={hour} value={hour}>
+                {format.time(`${String(hour).padStart(2, "0")}:00`)}
+              </option>
+            ))}
+          </SelectField>
+        </Advanced>
+      )}
+    </>
   );
 }
 
@@ -463,17 +661,35 @@ function PlanDetails({ plan }: { plan: Plan }) {
 /** Plain words when one of the own routers can't do what the plan says. */
 function DeviceNotes({ plan }: { plan: Plan }) {
   const { t } = useTranslation();
-  const support = useGet<{ brand: string; name: string; support: string; routers: number }[]>(
-    ["plan", plan.id, "support"],
-    `/plans/${plan.id}/device-support`,
-  );
-  if (!plan.down_kbps && !plan.up_kbps) return null;
-  const weak = support.data?.filter((brand) => brand.routers > 0 && brand.support !== "yes") ?? [];
-  return weak.map((brand) => (
-    <Notice key={brand.brand} state="warning">
-      <p>{t(`plans.support.${brand.support}`, { brand: isolate(brand.name) })}</p>
-    </Notice>
-  ));
+  const support = useGet<
+    {
+      brand: string;
+      name: string;
+      support: string;
+      disconnect: string;
+      change_speed: string;
+      routers: number;
+    }[]
+  >(["plan", plan.id, "support"], `/plans/${plan.id}/device-support`);
+  const speed = Boolean(plan.down_kbps || plan.up_kbps);
+  const limit = plan.data_limit_bytes !== null || plan.time_limit_seconds !== null;
+  return support.data?.flatMap((brand) => {
+    const name = { brand: isolate(brand.name) };
+    const slow = plan.on_limit === "slow";
+    const notes = [
+      ...(speed && brand.support !== "yes" ? [t(`plans.support.${brand.support}`, name)] : []),
+      ...(limit && slow && brand.change_speed === "no" ? [t("plans.support.noSlow", name)] : []),
+      ...(limit && !slow && brand.disconnect === "no" ? [t("plans.support.noStop", name)] : []),
+      ...(limit && !["yes", "no"].includes(slow ? brand.change_speed : brand.disconnect)
+        ? [t("plans.support.tryLimit", name)]
+        : []),
+    ];
+    return notes.map((note) => (
+      <Notice key={`${brand.brand} ${brand.name} ${note}`} state="warning">
+        <p>{note}</p>
+      </Notice>
+    ));
+  });
 }
 
 function CopyPlan({ plan, done }: { plan: Plan; done: (plan: Plan) => void }) {

@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from ..core import access
 from ..core.audit import difference, record
 from ..core.errors import AppError
-from ..core.models import Brand, Device, Plan, PlanHours, User, VoucherBatch
+from ..core.models import Brand, Device, Plan, PlanHours, Tenant, User, VoucherBatch
 from .deps import Caller, needs
 from .schemas import Bytes, DevicesAtOnce, Done, Kbps, Name, Seconds, Shape, Text
 
@@ -109,6 +109,8 @@ class Support(BaseModel):
     brand: str
     name: str
     support: str
+    disconnect: str
+    change_speed: str
     routers: int
 
 
@@ -183,6 +185,8 @@ def _make_default(who: Caller, plan: Plan) -> None:
 def add_plan(who: Caller, data: PlanNew) -> Plan:
     """The name must be free before anything is written, so that the answer names the right field."""
     _slow_needs_speeds(data)
+    # Two admins at the same moment: one waits for the other, so that each plan gets its own place in the list.
+    who.db.execute(select(Tenant.id).where(Tenant.id == who.tenant.id).with_for_update(key_share=True))
     first = not who.db.scalar(select(Plan.id).where(Plan.archived_at.is_(None)).limit(1))
     place = (who.db.scalar(select(func.max(Plan.priority))) or 0) + 1
     fields = data.model_dump(exclude={"hours", "is_default"})
@@ -303,6 +307,15 @@ def device_support(plan_id: UUID, who: Viewer) -> list[Support]:
         definition = access.brand_of(who.db, row.key).definition
         chosen = definition.model(model)
         name = chosen.name if chosen else definition.name
-        support = definition.abilities(model)["speed_limit"].support
-        found.append(Support(brand=row.key, name=name, support=support, routers=count))
+        can = definition.abilities(model)
+        found.append(
+            Support(
+                brand=row.key,
+                name=name,
+                support=can["speed_limit"].support,
+                disconnect=can["disconnect"].support,
+                change_speed=can["change_speed_now"].support,
+                routers=count,
+            )
+        )
     return found

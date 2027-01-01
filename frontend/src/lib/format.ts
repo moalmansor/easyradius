@@ -43,6 +43,10 @@ export function makeFormat(language: string, digits: string, timeZone: string) {
   const numbers = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const clock = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
   const weekdays = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+  const weekdayNames = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
+  const daysAndYear = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const hourNames = new Intl.DateTimeFormat(locale, { hour: "numeric", timeZone: "UTC" });
+  const days = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
   const ago = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   return {
     date: (value: string) => dates.format(new Date(value)),
@@ -54,6 +58,16 @@ export function makeFormat(language: string, digits: string, timeZone: string) {
     weekday: (value: number) => weekdays.format(new Date(Date.UTC(2026, 0, 4 + value))), // 1 is Monday
     speed: (kbps: number) =>
       `\u2066${kbps >= 1000 ? `${numbers.format(kbps / 1000)} Mbps` : `${numbers.format(kbps)} kbps`}\u2069`,
+    weekdayName: (value: number) => weekdayNames.format(new Date(Date.UTC(2026, 0, 4 + value))),
+    /** A day without a time: 2026-12-31. */
+    day: (value: string) =>
+      (value.startsWith(String(new Date().getFullYear())) ? days : daysAndYear).format(
+        new Date(`${value}T00:00Z`),
+      ),
+    /** 15 → 3 PM */
+    hour: (value: number) => hourNames.format(new Date(Date.UTC(2026, 0, 5, value))),
+    /** Under a bar of a chart. */
+    shortDay: (value: string) => days.format(new Date(`${value}T00:00Z`)),
     /** 1 GB = 1000 MB, as on the screens everywhere. */
     bytes: (value: number) => {
       const units = ["MB", "GB", "TB"];
@@ -85,6 +99,19 @@ export function useMany() {
   const format = useFormat();
   return (key: string, count: number, more: Record<string, string> = {}) =>
     t(key, { count, n: format.number(count), ...more });
+}
+
+/** 4200 → “1 h 10 min”. */
+export function useTime() {
+  const { t } = useTranslation();
+  const format = useFormat();
+  return (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const h = format.number(Math.floor(minutes / 60));
+    const m = format.number(minutes % 60);
+    if (minutes >= 60 && minutes % 60 === 0) return t("duration.short.h", { h });
+    return minutes < 60 ? t("duration.short.m", { m }) : t("duration.short.hm", { h, m });
+  };
 }
 
 /** 3600 → “1 hour”. Whole days, hours or minutes, whichever fits. */

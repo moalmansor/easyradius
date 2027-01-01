@@ -15,7 +15,7 @@ import {
   PageHeader,
   State,
 } from "../components/basics";
-import { ChoiceField, CopyField, SelectField, TextField } from "../components/fields";
+import { ChoiceField, CopyField, NumberField, SelectField, TextField } from "../components/fields";
 import { Advanced, Form } from "../components/form";
 import { Facts, Loaded, useGet } from "../components/lists";
 import { Cancelled, Modal, useChange, useHelpers } from "../components/overlays";
@@ -41,7 +41,7 @@ const LOOK = {
   older_method: "problem",
 };
 export const useDevices = () => useGet<Device[]>(["devices"], "/devices", { every: 30_000 });
-const useSites = () => useGet<Site[]>(["sites"], "/sites");
+export const useSites = () => useGet<Site[]>(["sites"], "/sites");
 
 export function DeviceState({ device }: { device: Device }) {
   const { t } = useTranslation();
@@ -352,6 +352,7 @@ function DeviceForm({
     site_id: device?.site_id ?? "",
     location_note: device?.location_note ?? "",
     interim_seconds: device?.interim_seconds ?? 300,
+    coa_port: device?.coa_port ?? null,
   });
   const now = brands.find((b) => b.key === data.brand) ?? brand;
   // Some makers have one password for all access points: the next one gets the same.
@@ -384,6 +385,10 @@ function DeviceForm({
     refresh: REFRESH,
     after: done,
   });
+  // A mistake inside the closed part must be seen.
+  const wrongInside =
+    save.error instanceof ApiError &&
+    save.error.fields.some((f) => ["location_note", "coa_port"].includes(f.field));
   const field = (name: "name" | "address" | "location_note") => ({
     name,
     value: data[name],
@@ -396,7 +401,17 @@ function DeviceForm({
       button={t(device ? "common.save" : "common.continue")}
       busy={save.isPending}
       error={save.error}
-      fields={["name", "address", "location_note", "site_id", "brand", "model", "kind", "interim_seconds"]}
+      fields={[
+        "name",
+        "address",
+        "location_note",
+        "site_id",
+        "brand",
+        "model",
+        "kind",
+        "interim_seconds",
+        "coa_port",
+      ]}
     >
       {device && (
         <SelectField
@@ -469,7 +484,11 @@ function DeviceForm({
           <p>{t("devices.samePassword", { name: isolate(same.name) })}</p>
         </Notice>
       )}
-      <Advanced open={more} onToggle={() => setMore(!more)} changed={data.interim_seconds !== 300}>
+      <Advanced
+        open={more || wrongInside}
+        onToggle={() => setMore(!more)}
+        changed={data.interim_seconds !== 300 || data.coa_port !== null}
+      >
         <TextField
           label={t("devices.place")}
           help="device_place"
@@ -505,6 +524,15 @@ function DeviceForm({
               <Minutes key={seconds} seconds={seconds} />
             ))}
         </SelectField>
+        <NumberField
+          label={t("devices.coaPort")}
+          help="device_coa_port"
+          name="coa_port"
+          empty={device ? String(device.usual_coa_port) : "3799"}
+          error={save.error}
+          value={data.coa_port}
+          onChange={(value) => setData({ ...data, coa_port: value })}
+        />
       </Advanced>
     </Form>
   );

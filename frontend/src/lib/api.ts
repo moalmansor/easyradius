@@ -120,7 +120,9 @@ export interface Limits {
   down_kbps: number | null;
   up_kbps: number | null;
   max_devices: number | null;
-  unlimited: ("speed" | "devices")[];
+  data_limit_bytes: number | null;
+  time_limit_seconds: number | null;
+  unlimited: ("speed" | "devices" | "data" | "time")[];
 }
 export interface PersonDetails extends Person {
   email: string | null;
@@ -159,6 +161,16 @@ export interface PlanFields {
   down_kbps: number | null;
   up_kbps: number | null;
   max_devices: number | null;
+  data_limit_bytes: number | null;
+  data_period: "day" | "week" | "month" | "total";
+  time_limit_seconds: number | null;
+  time_period: "day" | "month" | "total";
+  reset_day: number;
+  reset_weekday: number;
+  reset_hour: number;
+  on_limit: "block" | "slow";
+  slow_down_kbps: number | null;
+  slow_up_kbps: number | null;
   valid_for_seconds: number | null;
   valid_from: "first_login" | "creation";
   hours: Hours[];
@@ -201,6 +213,8 @@ export interface Device {
   site: string;
   location_note: string | null;
   interim_seconds: number;
+  coa_port: number | null;
+  usual_coa_port: number;
   allow_older: boolean;
   when_server_down: "refuse" | "known_devices" | "everyone" | null;
   status: "online" | "quiet" | "never" | "password_wrong" | "older_method";
