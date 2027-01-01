@@ -6,6 +6,7 @@ fi
 for file in /etc/easyradius/app.env /etc/easyradius/owner.env; do
 	if [ -r "$file" ]; then
 		set -a
+		# shellcheck source=/dev/null
 		. "$file"
 		set +a
 	fi

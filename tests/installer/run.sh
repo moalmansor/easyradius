@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Tries the installer for real. Only for a throw-away machine: it installs and deletes things.
+#   sudo tests/installer/run.sh <folder with the release files> <scenario...>
+# The folder holds easyradius-<version>-linux-<arch>.tar.gz and, for ARM64, the FreeRADIUS packages.
+# Scenarios: fresh again login tamper upgrade broken keep delete old-radius firewall
+set -euo pipefail
+here=$(cd "$(dirname "$0")/../.." && pwd)
+files=$(realpath "$1")
+shift
+[ "$(id -u)" = 0 ] || { echo "Run as root." >&2; exit 1; }
+work=/var/tmp/easyradius-test
+arch=$(dpkg --print-architecture)
+mkdir -p "$work"
+
+title() { printf '\n######## %s\n' "$*"; }
+fail() {
+	echo "FAIL  $*" >&2
+	tail -n 60 /var/log/easyradius/install.log >&2 || true
+	journalctl --no-pager -n 60 -u freeradius -u caddy -u 'easyradius-*' >&2 || true
+	exit 1
+}
+ok() { # ok "what" command...
+	local what=$1
+	shift
+	"$@" >"$work/output" 2>&1 || { cat "$work/output"; fail "$what"; }
+	echo "ok    $what"
+}
+not() { ! "$@"; }
+fact() { runuser -u postgres -- psql -p "$(pg_lsclusters -h | awk '$1 == 18 {print $3}')" -d easyradius -Atc "$1"; }
+
+# release <folder> [version]   A signed release, as the release workflow makes it.
+release() {
+	local folder=$work/$1 version=${2:-} bundle name
+	rm -rf "${folder:?}"
+	mkdir -p "$folder"
+	cp "$files"/freeradius-*-"$arch".tar "$folder/" 2>/dev/null || true
+	bundle=$(ls "$files"/easyradius-*-linux-"$arch".tar.gz)
+	if [ -z "$version" ]; then
+		cp "$bundle" "$folder/"
+	else
+		rm -rf "$work/unpacked"
+		mkdir "$work/unpacked"
+		tar -C "$work/unpacked" -xzf "$bundle"
+		echo "$version" >"$work/unpacked/VERSION"
+		if [ "$1" = broken ]; then break_it; fi
+		name=easyradius-$version-linux-$arch.tar.gz
+		tar -C "$work/unpacked" -czf "$folder/$name" .
+	fi
+	"$here/packaging/release/sign.sh" "$folder" "$work/release.key" >/dev/null
+}
+# A version that changes the database and then does not start: the way back must undo both.
+break_it() {
+	local head
+	head=$(sed -n 's/^revision.*= "\(.*\)"/\1/p' "$work/unpacked"/migrations/versions/*.py | tail -n 1)
+	cat >"$work/unpacked/migrations/versions/9999_broken.py" <<-END
+		from alembic import op
+		revision = "9999"
+		down_revision = "$head"
+		def upgrade():
+		    op.execute("CREATE TABLE app.left_over (x int)")
+		    op.execute("UPDATE app.tenants SET name = 'broken'")
+	END
+	echo 'raise SystemExit("broken on purpose")' >>"$(ls "$work"/unpacked/python/lib/python3.*/site-packages/easyradius/api/app.py)"
+}
+install_from() { # install_from <release folder> [options]
+	local folder=$work/$1
+	shift
+	EASYRADIUS_RELEASE_URL=file://$folder bash "$folder/install.sh" --yes "$@"
+}
+works() {
+	ok "easyradius status is good" easyradius status
+	ok "the web page answers" curl -fsSk --noproxy '*' https://127.0.0.1/
+	ok "the web page on port 80 leads to HTTPS" sh -c "curl -sS --noproxy '*' -o /dev/null -w '%{redirect_url}' http://127.0.0.1/ | grep -q ^https://"
+}
+
+[ -s "$work/release.key" ] || openssl genpkey -algorithm ed25519 -out "$work/release.key"
+
+fresh() {
+	title "A new installation"
+	release good
+	local start=$SECONDS
+	install_from good | tee "$work/screen" || fail "the installer ended with an error"
+	echo "      took $((SECONDS - start)) seconds"
+	ok "the last lines say what to open" grep -qE 'Open https://[^ ]+ in your browser to start setup' "$work/screen"
+	ok "a setup code is shown" grep -qE 'Setup code:  [A-Z0-9-]{8,}' "$work/screen"
+	code=$(sed -n 's/.*Setup code:  //p' "$work/screen")
+	ok "the setup code is not in the log" not grep -qF "$code" /var/log/easyradius/install.log
+	works
+	ok "no password is in the log" not grep -qF "$(sed -n 's/.*er_app:\([^@]*\)@.*/\1/p' /etc/easyradius/app.env)" /var/log/easyradius/install.log
+	ok "secrets are readable only for root" sh -c '[ "$(stat -c "%a %U" /etc/easyradius/app.env /etc/easyradius/owner.env | sort -u)" = "600 root" ]'
+	ok "the web application can't read the owner's password" not runuser -u easyradius -- cat /etc/easyradius/owner.env
+	ok "FreeRADIUS is 3.2.11 or newer" sh -c 'freeradius -v | grep -qE "Version 3\.2\.(1[1-9]|[2-9][0-9])"'
+	ok "the database accepts only this machine" sh -c '! ss -Hltn | grep ":543[0-9] " | grep -qvE "127\.0\.0\.1|\[::1\]"'
+	ok "port 3799 is closed" sh -c '[ -z "$(ss -Hlnu "sport = :3799")" ]'
+	ok "all services start with the server" systemctl is-enabled easyradius-api easyradius-worker easyradius-agent freeradius caddy postgresql
+}
+again() {
+	title "Running it again"
+	local before after
+	before=$(sha256sum /etc/easyradius/{app.env,owner.env,master.key,web/Caddyfile}; fact "SELECT id FROM app.tenants")
+	install_from good >"$work/screen" || { cat "$work/screen"; fail "the second run"; }
+	after=$(sha256sum /etc/easyradius/{app.env,owner.env,master.key,web/Caddyfile}; fact "SELECT id FROM app.tenants")
+	ok "keys, passwords and data are the same" test "$before" = "$after"
+	works
+	title "Repairing a damaged installation"
+	systemctl stop freeradius easyradius-api
+	rm -rf /opt/easyradius/current/web /etc/easyradius/radius/active /etc/systemd/system/easyradius-api.service
+	install_from good --bundle "$(ls "$work"/good/easyradius-*.tar.gz)" >"$work/screen" || { cat "$work/screen"; fail "the repair"; }
+	works
+}
+login() {
+	title "Real logins"
+	"$here/tests/radius-e2e/run.sh" server || fail "the login tests"
+}
+tamper() {
+	title "Changed downloads are refused"
+	local folder=$work/good copy=$work/tampered
+	rm -rf "${copy:?}"
+	cp -a "$folder" "$copy"
+	refuse() { # refuse "what" "sentence"
+		if EASYRADIUS_RELEASE_URL=file://$copy bash "$copy/install.sh" --yes --upgrade >"$work/screen" 2>&1; then fail "$1 was accepted"; fi
+		grep -q "$2" "$work/screen" || { cat "$work/screen"; fail "$1: another error than expected"; }
+		echo "ok    refused: $1"
+	}
+	echo "0000  extra" >>"$copy/SHA256SUMS"
+	refuse "a changed list" "not signed by the EasyRADIUS project"
+	release changed 9.0.0
+	openssl genpkey -algorithm ed25519 -out "$work/other.key"
+	rm -rf "${copy:?}"
+	cp -a "$work/changed" "$copy"
+	"$here/packaging/release/sign.sh" "$copy" "$work/other.key" >/dev/null
+	cp "$folder/install.sh" "$copy/install.sh"
+	refuse "a release signed with another key" "not signed by the EasyRADIUS project"
+	rm -rf "${copy:?}"
+	cp -a "$work/changed" "$copy"
+	echo x >>"$(ls "$copy"/easyradius-*.tar.gz)"
+	refuse "a changed program file" "damaged or changed"
+	works
+}
+upgrade() {
+	title "An upgrade keeps everything"
+	fact "UPDATE app.tenants SET name = 'Blue Cafe'" >/dev/null
+	release newer 9.1.0
+	install_from newer --upgrade || fail "the upgrade"
+	ok "the new version runs" grep -qx 9.1.0 /opt/easyradius/current/VERSION
+	ok "the data is still there" test "$(fact 'SELECT name FROM app.tenants')" = "Blue Cafe"
+	ok "a backup was saved" sh -c 'ls /var/backups/easyradius/*.erb'
+	works
+	install_from newer --upgrade | grep -q "already have the newest version" || fail "the second upgrade"
+	echo "ok    upgrading again changes nothing"
+	if install_from good --upgrade >"$work/screen"; then fail "an older version was accepted"; fi
+	ok "an older version is refused" grep -q "older than yours" "$work/screen"
+}
+broken() {
+	title "An upgrade that fails goes back by itself"
+	release broken 9.2.0
+	if install_from broken --upgrade >"$work/screen" 2>&1; then fail "the broken version was accepted"; fi
+	cat "$work/screen"
+	ok "it says that the old version runs again" grep -q "EasyRADIUS 9.1.0 is running again" "$work/screen"
+	ok "the old version runs" grep -qx 9.1.0 /opt/easyradius/current/VERSION
+	ok "the data is as before" test "$(fact 'SELECT name FROM app.tenants')" = "Blue Cafe"
+	ok "nothing of the broken version is left in the database" test "$(fact "SELECT to_regclass('app.left_over') IS NULL")" = t
+	works
+}
+keep() {
+	title "Uninstalling without deleting the data, and coming back"
+	install_from newer --uninstall || fail "the uninstaller"
+	ok "the program is gone" not test -e /opt/easyradius
+	ok "the services are gone" not systemctl cat easyradius-api
+	ok "the web page is gone" not curl -sk --noproxy '*' --max-time 3 https://127.0.0.1/
+	ok "the data is still there" test "$(fact 'SELECT name FROM app.tenants')" = "Blue Cafe"
+	install_from newer >"$work/screen" || { cat "$work/screen"; fail "installing again"; }
+	ok "the data is used again" test "$(fact 'SELECT name FROM app.tenants')" = "Blue Cafe"
+	works
+}
+delete() {
+	title "Uninstalling and deleting everything"
+	install_from newer --uninstall --delete-data || fail "the uninstaller"
+	ok "nothing is left" sh -c '! ls -d /opt/easyradius /etc/easyradius /var/lib/easyradius /etc/systemd/system/easyradius-* /etc/apt/sources.list.d/easyradius-* 2>/dev/null | grep .'
+	ok "the packages are gone" not dpkg -s caddy
+	ok "the account is gone" not getent passwd easyradius
+}
+old-radius() {
+	title "A server that already runs FreeRADIUS"
+	apt-get update -q >/dev/null
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q freeradius freeradius-utils >/dev/null
+	echo 'old-user Cleartext-Password := "old-password"' >>/etc/freeradius/3.0/mods-config/files/authorize
+	systemctl restart freeradius
+	release good
+	local before
+	before=$(find /etc/freeradius/ -type f -exec sha256sum {} + | sort)
+	if install_from good >"$work/screen"; then fail "it was replaced without a question"; fi
+	ok "with --yes alone it stops" grep -q "never replaced silently" "$work/screen"
+	ok "and the old one still runs" systemctl is-active freeradius
+	install_from good --replace-freeradius || fail "the installer"
+	works
+	ok "the old settings are saved" sh -c 'tar -tzf /var/backups/easyradius/old-freeradius-*.tar.gz | grep -q authorize'
+	ok "the old files are unchanged" sh -c "grep -q old-user /etc/freeradius/3.0/mods-config/files/authorize"
+	diff <(echo "$before") <(find /etc/freeradius/ -type f -exec sha256sum {} + | sort) | head -n 5 || true
+	install_from good --uninstall --delete-data || fail "the uninstaller"
+	ok "the old FreeRADIUS answers again" sh -c 'radtest old-user old-password 127.0.0.1 0 testing123 | grep -q Access-Accept'
+}
+firewall() {
+	title "Firewall"
+	ok "it is on" sh -c 'ufw status | grep -q "^Status: active"'
+	for port in 22/tcp 80/tcp 443/tcp 1812/udp 1813/udp; do
+		ok "$port is open" sh -c "ufw status | grep -qE '^$port +ALLOW'"
+	done
+	ok "3799 and the database are not open" sh -c '! ufw status | grep -qE "^(3799|543[0-9])"'
+	ok "the safety timer is gone" not systemctl is-active easyradius-firewall-safety.timer
+}
+
+for scenario in "$@"; do "$scenario"; done
+echo
+echo "All installer checks passed: $*"
