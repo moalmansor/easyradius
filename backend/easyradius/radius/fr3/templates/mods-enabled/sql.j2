@@ -1,0 +1,27 @@
+sql {
+	dialect = "postgresql"
+	driver = "rlm_sql_postgresql"
+	server = {{ database.host | q }}
+	port = {{ database.port }}
+	login = {{ database.user | q }}
+	password = {{ database.password | q }}
+	radius_db = {{ database.name | q }}
+
+	# Devices are never read from the database: such devices would miss the protection against forged answers.
+	read_clients = no
+	read_groups = no
+	read_profiles = no
+
+	# FreeRADIUS starts even when the database is away, and connects again by itself.
+	pool {
+		start = 0
+		min = 0
+		max = ${thread[pool].max_servers}
+		spare = 3
+		uses = 0
+		retry_delay = 5
+		lifetime = 0
+		idle_timeout = 60
+		connect_timeout = 3.0
+	}
+}

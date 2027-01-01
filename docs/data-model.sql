@@ -83,6 +83,7 @@ CREATE TABLE admins (
   password_hash text,
   totp_secret_enc bytea,
   totp_enabled_at timestamptz,
+  totp_last_step bigint,
   sso_provider text CHECK (sso_provider IN ('microsoft','google')),
   sso_subject text,
   language text NOT NULL DEFAULT 'en',
