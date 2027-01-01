@@ -178,12 +178,12 @@ def _count_on(active: str | None) -> None:
     """The backup knows fewer configuration versions than this server has used. Their numbers must not come again."""
     from sqlalchemy import create_engine
 
-    sequence = "pg_get_serial_sequence('app.config_versions', 'id')"
-    highest = "(SELECT coalesce(max(id), 0) FROM app.config_versions)"
+    query = text(
+        "SELECT setval(pg_get_serial_sequence('app.config_versions', 'id'),"
+        " greatest((SELECT max(id) FROM app.config_versions), :active, 1))"
+    )
     with create_engine(config().owner_database_url).begin() as connection:
-        connection.execute(
-            text(f"SELECT setval({sequence}, greatest({highest}, :active, 1))"), {"active": int(active or 0)}
-        )
+        connection.execute(query, {"active": int(active or 0)})
 
 
 def _services(action: str) -> None:

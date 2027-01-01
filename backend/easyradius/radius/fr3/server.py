@@ -42,7 +42,8 @@ def _templates() -> Environment:
     found = Environment(
         loader=PackageLoader("easyradius.radius.fr3"),
         undefined=StrictUndefined,
-        autoescape=False,  # noqa: S701 - these are configuration files, `q` quotes every value
+        # Not for a browser: these are configuration files, and `q` quotes every value.
+        autoescape=False,  # noqa: S701 # nosemgrep
         trim_blocks=True,
         lstrip_blocks=True,
         keep_trailing_newline=True,

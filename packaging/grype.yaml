@@ -1,2 +1,13 @@
-# Findings that don't touch us, each with the reason. Empty is best.
-ignore: []
+# Known problems that don't touch us, each with the reason. Empty is best.
+#
+# Caddy 2.11.9, the newest version, is built with Go 1.27.3 (checked on 1 January 2027). Go 1.27.5 fixes four problems that
+# can make a program slow. Each rule counts only for Go 1.27.3, so it ends by itself with the next Caddy.
+ignore:
+  # Long headers in form data, or in answers of the application behind Caddy. Caddy reads no forms, and the application is ours.
+  - { vulnerability: GO-2026-7037, package: { name: stdlib, version: go1.27.3 } }
+  # Strange JSON. Caddy reads JSON only from its private control socket and from Let's Encrypt.
+  - { vulnerability: GO-2026-7038, package: { name: stdlib, version: go1.27.3 } }
+  # Very long names of servers that Caddy calls. It calls only Let's Encrypt and our application.
+  - { vulnerability: GO-2026-7051, package: { name: stdlib, version: go1.27.3 } }
+  # Very many trailers in answers of the application behind Caddy. The application is ours.
+  - { vulnerability: GO-2026-7052, package: { name: stdlib, version: go1.27.3 } }

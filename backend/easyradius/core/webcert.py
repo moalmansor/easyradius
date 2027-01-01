@@ -43,7 +43,8 @@ def own_addresses() -> list[str]:
 
 
 def make_self_signed(names: list[str]) -> tuple[str, str]:
-    key = ec.generate_private_key(ec.SECP256R1())
+    # P-256 is what every browser accepts, and what public certificate authorities use, too.
+    key = ec.generate_private_key(ec.SECP256R1())  # nosemgrep
     alternatives: list[x509.GeneralName] = []
     for name in dict.fromkeys(names):
         try:

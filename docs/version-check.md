@@ -73,6 +73,7 @@ Checked and in order: FreeRADIUS 3.2.11 packages contain all five modules the sp
 Settled in Phase 1:
 
 - **FreeRADIUS on ARM64 works.** The unchanged release 3.2.11 was built on real ARM64 machines for Ubuntu 24.04 and 26.04 and Debian 12 and 13, installed on a clean system, and answered right and wrong logins ([build](https://github.com/moalmansor/easyradius/actions/runs/53057701346)).
+- **Caddy 2.11.9 is built with Go 1.27.3**, which has four known problems that can make a program slow (GO-2026-7037, -7038, -7051, -7052, fixed in Go 1.27.5). None can be reached through our set-up; the reasons are in [grype.yaml](../packaging/grype.yaml). The next Caddy should bring the newer Go.
 - **Support** for Ubuntu 24.04 ends in May 2029 and for 26.04 in May 2031.
 
 ## 5 Sources
