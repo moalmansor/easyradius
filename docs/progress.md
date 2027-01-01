@@ -4,7 +4,7 @@ Last update: 1 January 2027
 
 ## Where to resume
 
-**Phase 1 is complete** and waits for the owner's review in its pull request (`phase-1-foundation` into `main`).
+**Phase 1 is complete** and waits for the owner's review in [its pull request](https://github.com/moalmansor/easyradius/pull/129) (`phase-1-foundation` into `main`).
 
 After the merge:
 
@@ -16,7 +16,7 @@ After the merge:
 | Phase | Branch | Status |
 |---|---|---|
 | 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
-| 1 Foundation and one-click installer | `phase-1-foundation` | Complete, waiting for review |
+| 1 Foundation and one-click installer | `phase-1-foundation` | Complete, [waiting for review](https://github.com/moalmansor/easyradius/pull/129) |
 | 2 Setup wizard and core management | `phase-2-core` | Not started |
 | 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
