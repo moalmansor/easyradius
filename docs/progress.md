@@ -4,9 +4,9 @@ Last update: 1 January 2027
 
 ## Where to resume
 
-**Phase 1 is complete and merged** ([pull request](https://github.com/moalmansor/easyradius/pull/129), 1 January 2027).
+**Phases 0, 1 and 2 are complete and merged.** Phase 2: [pull request](https://github.com/moalmansor/easyradius/pull/135), 1 January 2027.
 
-**Phase 2 is finished** on the branch `phase-2-core`, [milestone 2](https://github.com/moalmansor/easyradius/milestone/3), and waits for the owner in [the pull request](https://github.com/moalmansor/easyradius/pull/135). Nothing of it is open. After the merge, start Phase 3 on the branch `phase-3-sessions` with the version and security check.
+**Phase 3 is being built** on the branch `phase-3-sessions`, [milestone 4](https://github.com/moalmansor/easyradius/milestone/4). Order: database (usage, allowances, resets, special days) → disconnect and change speed → API → pages → messages and reports → tests, guides, report.
 
 Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret `RELEASE_SIGNING_KEY`, which only the owner can create ([how](development.md#publishing-a-version)).
 
@@ -16,8 +16,8 @@ Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret
 |---|---|---|
 | 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
 | 1 Foundation and one-click installer | `phase-1-foundation` | Complete, [merged](https://github.com/moalmansor/easyradius/pull/129) on 1 January 2027 |
-| 2 Setup wizard and core management | `phase-2-core` | Finished, waiting for the owner |
-| 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
+| 2 Setup wizard and core management | `phase-2-core` | Complete, [merged](https://github.com/moalmansor/easyradius/pull/135) on 1 January 2027 |
+| 3 Sessions, allowances and dashboard | `phase-3-sessions` | In progress |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
 | 4 Secure Wi-Fi and directories | `phase-4-secure-wifi` | Not started |
 | 5a Guests and self-service | `phase-5a-guests` | Not started |
