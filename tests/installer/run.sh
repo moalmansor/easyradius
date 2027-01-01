@@ -60,7 +60,10 @@ break_it() {
 		    op.execute("CREATE TABLE app.left_over (x int)")
 		    op.execute("UPDATE app.tenants SET name = 'broken'")
 	END
-	echo 'raise SystemExit("broken on purpose")' >>"$(ls "$work"/unpacked/python/lib/python3.*/site-packages/easyradius/api/app.py)"
+	cd "$work"/unpacked/python/lib/python3.*/site-packages/easyradius/api
+	echo 'raise SystemExit("broken on purpose")' >>app.py
+	rm __pycache__/app.*.pyc # Python would use this copy and never read the change
+	cd "$here"
 }
 install_from() { # install_from <release folder> [options]
 	local folder=$work/$1

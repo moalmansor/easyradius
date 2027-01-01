@@ -37,7 +37,7 @@ def test_both_languages_have_the_same_texts():
 def test_every_error_has_words():
     code = "\n".join(p.read_text() for p in SOURCE.rglob("*.py"))
     used = set(re.findall(r'AppError\(\s*"(\w+)"', code)) | set(STATUS)
-    used |= set(re.findall(r'AppError\("(\w+)" if .*? else "(\w+)"', code)[0])
+    used |= {name for pair in re.findall(r'AppError\("(\w+)" if .*? else "(\w+)"', code) for name in pair}
     known = {k.split(".")[0] for k in i18n._texts("en")["errors"]}
     assert used <= known
     assert known - used <= {"lets_encrypt_failed", "change_not_applied"}  # chosen with a variable
@@ -479,3 +479,21 @@ def test_keys_are_never_replaced(server, monkeypatch, capsys):
 def test_strange_searches_find_nothing_but_never_crash(boss) -> None:
     assert boss("GET", "/audit-log?q=%00&action=%00")["items"]  # the same as an empty search
     boss("GET", f"/audit-log?cursor={2**63}", 422)
+
+
+def test_a_web_server_that_starts_late_is_no_problem(boss, monkeypatch) -> None:
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from easyradius.core import health, webcert
+    from easyradius.core.db import system_session
+
+    now = datetime.now(UTC)
+    answers = [None, SimpleNamespace(valid_from=now, valid_until=now + timedelta(days=90))]
+    monkeypatch.setattr(webcert, "shown", lambda _name: answers.pop(0) if len(answers) > 1 else answers[0])
+    monkeypatch.setattr(health, "PATIENCE", 5)
+    with system_session() as db:
+        assert health._certificate(db)[0] == "ok"
+        monkeypatch.setattr(webcert, "shown", lambda _name: None)
+        monkeypatch.setattr(health, "PATIENCE", 0)
+        assert health._certificate(db) == ("problem", {"reason": "no_answer"})

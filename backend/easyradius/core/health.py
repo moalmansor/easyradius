@@ -4,6 +4,7 @@ import os
 import shutil
 import socket
 import subprocess
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
@@ -18,6 +19,7 @@ from . import settings, system, webcert
 from .config import config
 from .models import HealthCheck, Node
 
+PATIENCE = 8  # seconds: right after a start, the web server can come up later than this check
 # Older versions have known security holes (docs/decisions/0002-versions.md).
 MINIMUM = {"freeradius": (3, 2, 11), "postgresql": (18, 7)}
 STALE = timedelta(minutes=3)
@@ -78,7 +80,9 @@ def _clock() -> Result:
 
 def _certificate(db: Session) -> Result:
     chosen = settings.load(db, "web_certificate", settings.WebCertificate) or settings.WebCertificate()
-    found = webcert.shown(chosen.name)
+    until = time.monotonic() + PATIENCE
+    while (found := webcert.shown(chosen.name)) is None and time.monotonic() < until:
+        time.sleep(1)
     if found is None:
         return "problem", {"reason": "no_answer"}
     left = found.valid_until - datetime.now(UTC)
