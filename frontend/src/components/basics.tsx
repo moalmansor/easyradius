@@ -12,10 +12,10 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "../lib/api";
 
 const LOOK = {
-  primary: "bg-primary text-on-primary font-semibold hover:opacity-90",
+  primary: "bg-primary text-on-primary font-semibold hover:underline",
   plain: "border border-control bg-surface text-text hover:bg-background",
   quiet: "text-primary underline underline-offset-4 hover:no-underline px-1!",
-  danger: "bg-danger text-on-danger font-semibold hover:opacity-90",
+  danger: "bg-danger text-on-danger font-semibold hover:underline",
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -30,7 +30,7 @@ export function Button({ look = "plain", busy, children, className = "", disable
       {...rest}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 py-2 transition-opacity disabled:cursor-not-allowed disabled:opacity-60 ${LOOK[look]} ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 py-2 disabled:cursor-not-allowed disabled:opacity-60 ${LOOK[look]} ${className}`}
     >
       {busy && <LoaderCircle aria-hidden className="size-5 animate-spin" />}
       {children}
@@ -55,17 +55,21 @@ export function Card({
   );
 }
 
-const STATES: Record<string, { icon: LucideIcon; color: string }> = {
+interface Look {
+  icon: LucideIcon;
+  color: string;
+}
+const INFO: Look = { icon: Info, color: "text-info" };
+const STATES: Record<string, Look> = {
   ok: { icon: CheckCircle2, color: "text-success" },
   warning: { icon: AlertTriangle, color: "text-warning" },
   problem: { icon: XCircle, color: "text-danger" },
   unknown: { icon: CircleHelp, color: "text-muted" },
-  info: { icon: Info, color: "text-info" },
 };
 
 /** Always an icon and a word, never only a color. */
 export function State({ state, children }: { state: string; children: ReactNode }) {
-  const { icon: Icon, color } = STATES[state] ?? STATES.unknown!;
+  const { icon: Icon, color } = STATES[state] ?? INFO;
   return (
     <span className={`inline-flex items-start gap-2 ${color}`}>
       <Icon aria-hidden className="mt-1 size-4.5 shrink-0" />
@@ -83,7 +87,7 @@ export function Notice({
   title?: ReactNode;
   children?: ReactNode;
 }) {
-  const { icon: Icon, color } = STATES[state] ?? STATES.info!;
+  const { icon: Icon, color } = STATES[state] ?? INFO;
   return (
     <div className={`flex gap-3 rounded-control border border-s-4 border-current bg-surface p-4 ${color}`}>
       <Icon aria-hidden className="mt-0.5 size-5 shrink-0" />

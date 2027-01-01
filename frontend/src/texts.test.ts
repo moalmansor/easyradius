@@ -1,0 +1,66 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import arHelp from "./locales/ar/help.json";
+import arUi from "./locales/ar/ui.json";
+import enHelp from "./locales/en/help.json";
+import enUi from "./locales/en/ui.json";
+
+type Tree = { [key: string]: string | Tree };
+const flat = (tree: Tree, path = ""): Record<string, string> =>
+  Object.assign(
+    {},
+    ...Object.entries(tree).map(([key, value]) =>
+      typeof value === "string" ? { [path + key]: value } : flat(value, `${path}${key}.`),
+    ),
+  );
+const files = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? files(join(folder, entry.name))
+      : /(?<!test)\.tsx?$/.test(entry.name)
+        ? [join(folder, entry.name)]
+        : [],
+  );
+const code = files("src")
+  .map((file) => readFileSync(file, "utf8"))
+  .join("\n");
+const ui = flat(enUi);
+const help = flat(enHelp);
+
+describe("texts", () => {
+  test.each([
+    ["ui", enUi, arUi],
+    ["help", enHelp, arHelp],
+  ])("%s: both languages have the same texts and values", (_name, en, ar) => {
+    const [english, arabic] = [flat(en as Tree), flat(ar as Tree)];
+    expect(Object.keys(arabic)).toEqual(Object.keys(english));
+    const values = (text: string) => (text.match(/{{\w+}}/g) ?? []).sort();
+    for (const key of Object.keys(english)) {
+      expect(arabic[key], key).not.toBe("");
+      expect(values(arabic[key] as string), key).toEqual(values(english[key] as string));
+    }
+  });
+
+  test("every text that the code names exists", () => {
+    const named = [...code.matchAll(/\bt\(\s*"([a-z][\w.-]*)"/gi)].map((match) => match[1] as string);
+    expect(named.length).toBeGreaterThan(100);
+    expect(named.filter((key) => !(key in ui))).toEqual([]);
+  });
+
+  test("every setting has a “What is this?” text, and no text is left over", () => {
+    const quoted = [...code.matchAll(/help=(?:"([a-z_]+)"|{[^}]*})/g)].flatMap((match) =>
+      match[1] ? [match[1]] : [...match[0].matchAll(/"([a-z_]+)"/g)].map((part) => part[1] as string),
+    );
+    const used = new Set([...quoted, ...[...code.matchAll(/<HelpTip id="([a-z_]+)"/g)].map((m) => m[1])]);
+    const known = Object.keys(help)
+      .filter((key) => key.startsWith("settings."))
+      .map((key) => key.slice(9));
+    expect([...used].sort()).toEqual(known.sort());
+  });
+
+  test("help is short enough to read", () => {
+    for (const [key, text] of Object.entries(help))
+      if (key.startsWith("settings.")) expect(text.split(" ").length, key).toBeLessThan(40);
+  });
+});

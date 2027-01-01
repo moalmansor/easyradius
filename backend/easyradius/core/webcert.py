@@ -102,7 +102,9 @@ def _apply(mode: str, **data: str | None) -> None:
 
 def use_self_signed(db: Session, name: str | None) -> None:
     public = config().server_address
-    names = [n for n in (*own_addresses(), public, socket.gethostname().lower(), "localhost", name) if n]
+    # The name and address of a container mean nothing to the people who open the page.
+    machine = () if config().in_docker else (*own_addresses(), socket.gethostname().lower())
+    names = [n for n in (name, public, *machine, "localhost") if n]
     certificate, key = make_self_signed(names)
     _apply(mode="self_signed", certificate=certificate, key=key)
     settings.save(db, "web_certificate", settings.WebCertificate(mode="self_signed", name=name))

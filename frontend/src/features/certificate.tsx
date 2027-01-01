@@ -47,7 +47,11 @@ export function CertificatePage() {
                 <div>
                   <dt className="font-semibold">{t("certificate.names")}</dt>
                   <dd className="break-all">
-                    <Ltr mono>{now.names.join(", ")}</Ltr>
+                    {now.names.map((one) => (
+                      <span key={one} className="block">
+                        <Ltr mono>{one}</Ltr>
+                      </span>
+                    ))}
                   </dd>
                 </div>
                 <div>

@@ -231,8 +231,8 @@
   "organization": {
     "otherZone": "This computer uses another time zone.",
     "useZone": "Use {{zone}}",
-    "western": "1 2 3",
-    "arabic": "١ ٢ ٣",
+    "western": "123",
+    "arabic": "١٢٣",
     "example": "Dates will look like this: {{example}}"
   },
   "security": {
@@ -473,8 +473,8 @@
       "system": "same as the device",
       "light": "light",
       "dark": "dark",
-      "western": "1 2 3",
-      "arabic": "١ ٢ ٣"
+      "western": "123",
+      "arabic": "١٢٣"
     },
     "field": {
       "name": "Name",

@@ -231,8 +231,8 @@
   "organization": {
     "otherZone": "هذا الحاسوب يستخدم منطقة زمنية أخرى.",
     "useZone": "استخدام {{zone}}",
-    "western": "1 2 3",
-    "arabic": "١ ٢ ٣",
+    "western": "123",
+    "arabic": "١٢٣",
     "example": "ستظهر التواريخ هكذا: {{example}}"
   },
   "security": {
@@ -473,8 +473,8 @@
       "system": "مثل الجهاز",
       "light": "فاتحة",
       "dark": "داكنة",
-      "western": "1 2 3",
-      "arabic": "١ ٢ ٣"
+      "western": "123",
+      "arabic": "١٢٣"
     },
     "field": {
       "name": "الاسم",

@@ -14,7 +14,7 @@
     "organization_name": "Your company, school or shop. It appears in emails. Example: Al Noor School",
     "time_zone": "All times on the screens and in emails use it. Example: Asia/Baghdad",
     "default_language": "Used for emails and for new people until they choose their own.",
-    "digits": "How numbers look in Arabic: 1 2 3 or ١ ٢ ٣. Codes and addresses always use 1 2 3.",
+    "digits": "How numbers look in Arabic: 123 or ١٢٣. Codes and addresses always use 123.",
     "require_two_factor": "Every admin then needs the password and a code from their phone. We recommend it.",
     "idle_minutes": "Protects a computer somebody left open. Usual: 30 minutes. From 5 to 480.",
     "total_hours": "Even active admins sign in again after this time. Usual: 12 hours. From 1 to 72.",

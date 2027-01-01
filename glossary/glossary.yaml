@@ -1,0 +1,458 @@
+# The words of EasyRADIUS in both languages. Used by every screen, email, guide and error message.
+# `never` lists technical words that must not appear on main screens, only under Advanced.
+# backend/tests/test_words.py checks the texts against this file, and docs/design/glossary.md shows it.
+things:
+- en: Network device
+  ar: جهاز الشبكة
+  never:
+  - NAS
+  - RADIUS client
+  - authenticator
+  help_en: A router or access point that asks this system who may connect.
+  help_ar: راوتر أو نقطة وصول تسأل هذا النظام عمّن يُسمح له بالاتصال.
+- en: Router
+  ar: الراوتر
+  never:
+  - gateway
+  help_en: The box that connects your network to the internet.
+  help_ar: الجهاز الذي يربط شبكتك بالإنترنت.
+- en: Access point
+  ar: نقطة وصول
+  never:
+  - AP
+  - BSSID
+  help_en: The device that sends out the Wi-Fi signal.
+  help_ar: الجهاز الذي يبث إشارة الـ Wi-Fi.
+- en: Password for this device
+  ar: كلمة مرور هذا الجهاز
+  never:
+  - shared secret
+  help_en: The router and this system use it to trust each other. Copy it into the router exactly.
+  help_ar: يستخدمها الراوتر وهذا النظام ليثق كل منهما بالآخر. انسخها إلى الراوتر كما هي.
+- en: User
+  ar: مستخدم
+  never:
+  - supplicant
+  - principal
+  help_en: A person who can connect.
+  help_ar: شخص يمكنه الاتصال.
+- en: Plan
+  ar: باقة
+  never:
+  - profile
+  - group policy
+  help_en: 'What members get: speed, data, time and hours.'
+  help_ar: 'ما يحصل عليه الأعضاء: السرعة والبيانات والوقت والساعات.'
+- en: Speed limit
+  ar: حد السرعة
+  never:
+  - rate limit
+  - bandwidth attribute
+  help_en: 'The fastest a user can go. Example: 10 Mbps is enough for HD video.'
+  help_ar: 'أقصى سرعة للمستخدم. مثال: ‎10 Mbps تكفي لمشاهدة فيديو عالي الدقة.'
+- en: Data allowance
+  ar: حصة البيانات
+  never:
+  - quota
+  - octets
+  - volume
+  help_en: How much a user can download and upload before the plan reacts. 1 GB = 1000 MB.
+  help_ar: كمية التنزيل والرفع المسموحة. ‎1 GB = 1000 MB.
+- en: Time allowance
+  ar: حصة الوقت
+  never:
+  - Max-All-Session
+  help_en: 'How long a user can be online. Example: 2 hours per day.'
+  help_ar: 'مدة الاتصال المسموحة. مثال: ساعتان في اليوم.'
+- en: Allowed hours
+  ar: ساعات السماح
+  never:
+  - Login-Time
+  help_en: The days and hours when users can connect.
+  help_ar: الأيام والساعات التي يمكن فيها الاتصال.
+- en: Devices at once
+  ar: عدد الأجهزة معًا
+  never:
+  - Simultaneous-Use
+  help_en: How many devices one user can connect at the same time.
+  help_ar: عدد الأجهزة التي يمكن للمستخدم وصلها في الوقت نفسه.
+- en: Guest voucher
+  ar: قسيمة ضيف
+  never: []
+  help_en: A printed code that lets a guest connect.
+  help_ar: رمز مطبوع يتيح للضيف الاتصال.
+- en: Guest login page
+  ar: صفحة دخول الضيوف
+  never:
+  - captive portal
+  - walled garden
+  - UAM
+  help_en: The page guests see before they can use the internet.
+  help_ar: الصفحة التي تظهر للضيوف قبل استخدام الإنترنت.
+- en: Sites open before login
+  ar: مواقع متاحة قبل الدخول
+  never:
+  - walled garden
+  help_en: Pages guests need in order to log in, such as this login page.
+  help_ar: صفحات يحتاجها الضيف لتسجيل الدخول، مثل صفحة الدخول نفسها.
+- en: Secure Wi-Fi (company accounts)
+  ar: شبكة Wi-Fi آمنة (بحسابات الشركة)
+  never:
+  - WPA2-Enterprise
+  - 802.1X
+  - EAP
+  - PEAP
+  help_en: Each person signs in with their own account instead of one shared password.
+  help_ar: يدخل كل شخص بحسابه بدلًا من كلمة مرور واحدة للجميع.
+- en: Certificate login
+  ar: الدخول بالشهادة
+  never:
+  - EAP-TLS
+  help_en: The device proves who it is with a small file, so nobody types a password.
+  help_ar: يثبت الجهاز هويته بملف صغير، دون كتابة كلمة مرور.
+- en: Wi-Fi security certificate
+  ar: شهادة أمان الـ Wi-Fi
+  never:
+  - EAP certificate
+  - X.509
+  help_en: Proves to phones that this is your real network. They ask to trust it once.
+  help_ar: تثبت للهواتف أن هذه شبكتك الحقيقية. تطلب الهواتف الوثوق بها مرة واحدة.
+- en: Web page certificate
+  ar: شهادة صفحة الويب
+  never:
+  - TLS/SSL certificate
+  help_en: Makes the lock appear in the browser. It is separate from the Wi-Fi certificate.
+  help_ar: تُظهر علامة القفل في المتصفح. وهي منفصلة عن شهادة الـ Wi-Fi.
+- en: Company directory
+  ar: دليل الشركة
+  never:
+  - LDAP
+  - AD
+  - IdP
+  help_en: The list of people your company already has, for example in Microsoft or Google.
+  help_ar: قائمة الأشخاص الموجودة لدى شركتك، مثل Microsoft أو Google.
+- en: Connect this server to your Windows domain
+  ar: ربط هذا الخادم بنطاق Windows
+  never:
+  - domain join
+  - winbind
+  help_en: Needed so that people can type their Windows password on phones and Macs.
+  help_ar: لازم ليتمكن الأشخاص من كتابة كلمة مرور Windows على الهواتف وأجهزة Mac.
+- en: Device address (MAC)
+  ar: عنوان الجهاز (MAC)
+  never:
+  - Calling-Station-Id
+  help_en: A number that identifies a device, like 00:1B:63:84:45:E6.
+  help_ar: رقم يعرّف الجهاز، مثل ‎00:1B:63:84:45:E6.
+- en: Private Wi-Fi address
+  ar: عنوان Wi-Fi خاص
+  never:
+  - MAC randomization
+  help_en: Phones may hide their real address. Turn this off for your network if you want the phone to be remembered.
+  help_ar: قد تخفي الهواتف عنوانها الحقيقي. أوقف هذه الميزة لشبكتك إذا أردت أن يتذكر النظام الهاتف.
+- en: Separate network for this plan
+  ar: شبكة منفصلة لهذه الباقة
+  never:
+  - VLAN
+  - tunnel attributes
+  help_en: Keeps groups apart, for example guests away from staff computers.
+  help_ar: تفصل المجموعات، مثل إبعاد الضيوف عن أجهزة الموظفين.
+- en: Device without a password
+  ar: جهاز بلا كلمة مرور
+  never:
+  - MAB
+  - MAC authentication
+  - headless client
+  help_en: A printer, camera or TV that connects by its address, because nobody can type on it.
+  help_ar: طابعة أو كاميرا أو تلفاز يتصل بعنوانه لأنه لا يمكن الكتابة عليه.
+- en: Device group
+  ar: مجموعة أجهزة
+  never:
+  - endpoint group
+  - identity group
+  help_en: Similar devices with the same rules, for example Printers or Cameras.
+  help_ar: أجهزة متشابهة لها القواعد نفسها، مثل الطابعات أو الكاميرات.
+- en: Owner
+  ar: المالك
+  never: []
+  help_en: The person a device belongs to. A device can also have no owner.
+  help_ar: الشخص الذي يخصه الجهاز. ويمكن أن يكون الجهاز بلا مالك.
+- en: Local network only (no internet)
+  ar: الشبكة المحلية فقط (بلا إنترنت)
+  never:
+  - ACL
+  - egress filter
+  - Filter-Id
+  help_en: The device can reach your printers and computers but not the internet. Your router does the blocking.
+  help_ar: يصل الجهاز إلى طابعاتك وحواسيبك دون الإنترنت. الراوتر هو الذي يمنع الإنترنت.
+- en: Separate network
+  ar: شبكة منفصلة
+  never:
+  - VLAN
+  help_en: A part of your network kept apart from the rest. Your router must know its number.
+  help_ar: جزء من شبكتك معزول عن الباقي. يجب أن يكون رقمه معرّفًا في الراوتر.
+- en: Usual number
+  ar: الرقم المعتاد
+  never:
+  - VLAN ID
+  help_en: The number of a network wherever no other number is entered.
+  help_ar: رقم الشبكة حيث لم يُدخل رقم آخر.
+- en: Switch
+  ar: سويتش
+  never:
+  - switch
+  - NAS
+  help_en: The box your network cables are plugged into.
+  help_ar: الجهاز الذي توصل به كابلات الشبكة.
+- en: Desk phone
+  ar: هاتف مكتب
+  never:
+  - VoIP phone
+  - voice VLAN
+  help_en: A phone that uses the network cable.
+  help_ar: هاتف يعمل عبر كابل الشبكة.
+- en: Home internet lines
+  ar: خطوط إنترنت منزلية
+  never:
+  - PPPoE
+  help_en: Customers at home who connect through your network.
+  help_ar: عملاء في منازلهم يتصلون عبر شبكتك.
+- en: Fixed address
+  ar: عنوان ثابت
+  never:
+  - Framed-IP-Address
+  help_en: This customer or device always gets the same IP address.
+  help_ar: يحصل هذا العميل أو الجهاز دائمًا على عنوان IP نفسه.
+- en: Special days
+  ar: أيام خاصة
+  never:
+  - calendar exception
+  help_en: Holidays and days with other hours.
+  help_ar: العطل والأيام ذات الساعات المختلفة.
+- en: Teacher (role)
+  ar: معلم (دور)
+  never:
+  - scoped role
+  help_en: May pause the internet for their own classes, nothing else.
+  help_ar: يمكنه إيقاف الإنترنت مؤقتًا عن فصوله فقط.
+- en: Room and name
+  ar: الغرفة والاسم
+  never:
+  - PMS login
+  help_en: Hotel guests sign in with room number and last name.
+  help_ar: يدخل نزلاء الفندق برقم الغرفة واسم العائلة.
+- en: Second step for VPN
+  ar: خطوة ثانية لـ VPN
+  never:
+  - TOTP
+  - 2FA
+  help_en: A 6-digit code from an app, typed right after the password.
+  help_ar: رمز من 6 أرقام من تطبيق، يُكتب مباشرة بعد كلمة المرور.
+- en: Central log server
+  ar: خادم سجلات مركزي
+  never:
+  - syslog
+  - SIEM
+  help_en: One place where all your systems send their records.
+  help_ar: مكان واحد ترسل إليه كل أنظمتك سجلاتها.
+- en: Personal Wi-Fi password
+  ar: كلمة مرور Wi-Fi خاصة
+  never:
+  - PPSK
+  - iPSK
+  - DPSK
+  - MPSK
+  - ePSK
+  help_en: A Wi-Fi password that works only for this device or group.
+  help_ar: كلمة مرور Wi-Fi تعمل لهذا الجهاز أو هذه المجموعة فقط.
+- en: Wi-Fi name
+  ar: اسم شبكة الـ Wi-Fi
+  never:
+  - SSID
+  - WLAN
+  help_en: The name people see when they choose a Wi-Fi network.
+  help_ar: الاسم الذي يظهر عند اختيار شبكة Wi-Fi.
+- en: IP address range
+  ar: نطاق عناوين IP
+  never:
+  - IP pool
+  help_en: The addresses this plan hands out.
+  help_ar: العناوين التي توزعها هذه الباقة.
+- en: Site
+  ar: موقع
+  never:
+  - huntgroup
+  help_en: A branch or building with its own routers.
+  help_ar: فرع أو مبنى له أجهزته الخاصة.
+- en: Remote site connection
+  ar: اتصال موقع بعيد
+  never:
+  - RadSec
+  - RADIUS/TLS
+  help_en: A protected connection for branches over the internet.
+  help_ar: اتصال محمي للفروع عبر الإنترنت.
+- en: Session
+  ar: جلسة
+  never:
+  - accounting record
+  help_en: One connection, from sign-in to sign-out.
+  help_ar: اتصال واحد من الدخول إلى الخروج.
+- en: Block list
+  ar: قائمة الحظر
+  never:
+  - blacklist
+  help_en: Users and devices that can never connect.
+  help_ar: مستخدمون وأجهزة لا يمكنها الاتصال أبدًا.
+- en: Prepaid
+  ar: مدفوعة مسبقًا
+  never:
+  - billing profile
+  help_en: The user pays first, then connects.
+  help_ar: يدفع المستخدم أولًا ثم يتصل.
+- en: Backup server
+  ar: خادم احتياطي
+  never:
+  - HA standby
+  - replica
+  help_en: A second server that answers logins if this one stops.
+  help_ar: خادم ثانٍ يستقبل عمليات الدخول إذا توقف هذا الخادم.
+- en: Organization
+  ar: مؤسسة
+  never:
+  - tenant
+  help_en: Your company, school or shop.
+  help_ar: شركتك أو مدرستك أو متجرك.
+actions:
+- en: Disconnect
+  ar: قطع الاتصال
+  never:
+  - CoA
+  - Disconnect-Request
+  - PoD
+  - kick
+- en: Change speed now
+  ar: تغيير السرعة الآن
+  never:
+  - CoA
+- en: Check device
+  ar: فحص الجهاز
+  never:
+  - probe
+- en: Test a login
+  ar: تجربة تسجيل دخول
+  never:
+  - authenticate
+  - radtest
+- en: Test connection
+  ar: اختبار الاتصال
+  never:
+  - bind
+- en: Sync now
+  ar: مزامنة الآن
+  never:
+  - replicate
+- en: Pause / Resume
+  ar: إيقاف مؤقت / استئناف
+  never:
+  - suspend
+- en: Disable / Enable
+  ar: تعطيل / تفعيل
+  never: []
+- en: Add 1 GB more
+  ar: إضافة ‎1 GB
+  never: []
+- en: Reset this month's usage
+  ar: تصفير استهلاك هذا الشهر
+  never: []
+- en: Extend by 7 days
+  ar: تمديد 7 أيام
+  never: []
+- en: Undo
+  ar: تراجع
+  never:
+  - revert
+- en: Add this device
+  ar: إضافة هذا الجهاز
+  never: []
+- en: Setup instructions
+  ar: خطوات الإعداد
+  never: []
+- en: Download support bundle
+  ar: تنزيل ملف الدعم
+  never: []
+- en: Why can't this person connect?
+  ar: لماذا لا يستطيع هذا الشخص الاتصال؟
+  never: []
+states:
+- en: Online / Offline
+  ar: متصل / غير متصل
+- en: Active
+  ar: نشط
+  meaning: Can connect
+- en: Paused
+  ar: متوقف مؤقتًا
+  meaning: Can't connect until resumed or until a chosen date
+- en: Disabled
+  ar: معطّل
+  meaning: Can't connect
+- en: Expired
+  ar: منتهي
+  meaning: The account's end date has passed
+- en: Limit reached
+  ar: انتهت الحصة
+  meaning: Data or time used up
+- en: Slowed down
+  ar: سرعة مخفّضة
+  meaning: Limit reached, the plan slows down
+- en: Unused / In use / Expired
+  ar: غير مستخدمة / قيد الاستخدام / منتهية
+  meaning: Voucher states
+- en: Not tested yet
+  ar: لم يُختبر بعد
+  meaning: We can't confirm this feature for this brand
+- en: Not blocked yet
+  ar: الإنترنت غير ممنوع بعد
+  meaning: The rule on the router has not been confirmed
+- en: Does not exist here
+  ar: غير موجودة هنا
+  meaning: This network has no number at this site
+- en: Paused until …
+  ar: متوقف حتى …
+  meaning: Internet paused for a class or group, with an end
+- en: Your plan has ended
+  ar: انتهت باقتك
+  meaning: The customer reaches only the page that explains it
+- en: Less safe
+  ar: أقل أمانًا
+  meaning: Works, but a safer way exists
+advanced:
+- word: RADIUS
+  en: The language routers use to ask who may connect.
+  ar: اللغة التي تسأل بها أجهزة الراوتر عمّن يُسمح له بالاتصال.
+- word: EAP, PEAP, TTLS
+  en: Ways of checking a password safely over Wi-Fi.
+  ar: طرق للتحقق من كلمة المرور بأمان عبر الـ Wi-Fi.
+- word: EAP-TLS
+  en: Signing in with a certificate instead of a password.
+  ar: الدخول بشهادة بدلًا من كلمة المرور.
+- word: TEAP
+  en: A newer method for Windows. Experimental here.
+  ar: طريقة أحدث لأجهزة Windows. تجريبية هنا.
+- word: NAS
+  en: The technical name for a network device.
+  ar: الاسم التقني لجهاز الشبكة.
+- word: VSA
+  en: An extra setting that only one brand understands.
+  ar: إعداد إضافي تفهمه علامة تجارية واحدة فقط.
+- word: CoA
+  en: The message that changes or ends a connection.
+  ar: رسالة تغيّر الاتصال أو تنهيه.
+- word: VLAN ID
+  en: The number of a separate network, set in your router.
+  ar: رقم الشبكة المنفصلة كما هو في الراوتر.
+- word: Realm
+  en: The part after @ in a user name.
+  ar: الجزء بعد علامة @ في اسم المستخدم.
+- word: Message-Authenticator
+  en: A seal that shows an answer was not forged.
+  ar: ختم يثبت أن الرد غير مزوّر.

@@ -203,6 +203,7 @@ export function CheckField({
             name={name}
             checked={checked}
             onChange={(e) => onChange(e.target.checked)}
+            aria-invalid={message ? true : undefined}
             aria-describedby={message ? `${id}-error` : undefined}
             className="size-5 cursor-pointer accent-primary"
           />

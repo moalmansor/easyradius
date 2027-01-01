@@ -1,0 +1,91 @@
+import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { resolve } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { test as base, expect, type Page } from "@playwright/test";
+import ar from "../src/locales/ar/ui.json" with { type: "json" };
+import en from "../src/locales/en/ui.json" with { type: "json" };
+
+export const PASSWORD = "blue-window-river-42";
+export const WORDS = { en, ar };
+export type Language = "en" | "ar";
+export const PROJECTS = ["en-desktop-light", "ar-desktop-dark", "en-phone-dark", "ar-phone-light"];
+export const emailOf = (project: string) => `${project}@example.com`;
+export const stateOf = (project: string) => resolve("tests", ".signed-in", `${project}.json`);
+
+/** Runs the real `easyradius` command on the server under test. */
+export function command(...words: string[]): string {
+  const [program, ...first] = (process.env.ER_COMMAND ?? "docker compose exec -T api easyradius").split(" ");
+  return execFileSync(program as string, [...first, ...words], { encoding: "utf8" }).trim();
+}
+
+/** The 6-digit code of a code app (RFC 6238), made without the program under test. */
+export function code(secret: string, step = 0): string {
+  let bits = "";
+  for (const letter of secret.replace(/[\s=]/g, "").toUpperCase())
+    bits += "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(letter).toString(2).padStart(5, "0");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const time = Buffer.alloc(8);
+  time.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + step));
+  const hash = createHmac("sha1", key).update(time).digest();
+  const at = (hash.at(-1) as number) & 15;
+  return String((hash.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+interface Extras {
+  language: Language;
+  t: typeof en;
+  /** Checks what every page must fulfil, and takes its picture. */
+  good: (name: string) => Promise<void>;
+}
+
+export const test = base.extend<Extras>({
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright needs this form
+  language: async ({}, use, info) => use(info.project.name.startsWith("ar") ? "ar" : "en"),
+  t: async ({ language }, use) => use(WORDS[language] as typeof en),
+  page: async ({ page, language }, use) => {
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (line) => {
+      // Expected answers such as "wrong password" also appear in the console of the browser.
+      if (line.type() === "error" && !/status of 4|net::ERR_FAILED/.test(line.text()))
+        problems.push(line.text());
+    });
+    await page.addInitScript((value) => {
+      if (!localStorage.getItem("er-language")) localStorage.setItem("er-language", value);
+    }, language);
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+  good: async ({ page, language }, use, info) =>
+    use((name) => check(page, language, `${name}-${info.project.name}`)),
+});
+
+export async function check(page: Page, language: Language, name: string) {
+  await expect(page.locator("html")).toHaveAttribute("lang", language);
+  await expect(page.locator("html")).toHaveAttribute("dir", language === "ar" ? "rtl" : "ltr");
+  await expect(page.getByRole("button", { name: "العربية", exact: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.locator(".animate-pulse")).toHaveCount(0);
+  const text = await page.locator("body").innerText();
+  expect(text, "a text is missing").not.toMatch(/\b(common|field|settings|home|health|audit|admins)\.[a-z]/);
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways, "the page scrolls sideways").toBeLessThanOrEqual(0);
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll("button, select, input:not([type=hidden]), nav a")]
+      .filter((e) => e.checkVisibility() && !e.closest("label") && !e.classList.contains("sr-only"))
+      .filter((e) => e.getBoundingClientRect().height < 43.5)
+      .map((e) => e.outerHTML.slice(0, 120)),
+  );
+  expect(small, "too small to touch").toEqual([]);
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  const folder = process.env.ER_SCREENSHOTS;
+  if (!folder) return;
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${folder}/${name}.png`, fullPage: !name.includes("phone") });
+}
+
+export { expect };
