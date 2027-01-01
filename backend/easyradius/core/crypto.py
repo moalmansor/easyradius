@@ -34,6 +34,11 @@ def decrypt(value: bytes, bound_to: str) -> bytes:
     return AESGCM(_master_key()).decrypt(value[1:13], value[13:], bound_to.encode())
 
 
+def random_id() -> bytes:
+    """Ids that must be known before the row is written, because its secrets are bound to them."""
+    return os.urandom(16)
+
+
 def new_token() -> str:
     return secrets.token_urlsafe(32)
 

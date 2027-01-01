@@ -1,0 +1,17 @@
+schema: 1
+key: cisco
+name: "Cisco Catalyst / WLC"
+order: 50
+kinds: [controller, access_point, switch, router]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "unverified", note: { en: "For Wi-Fi controllers only. Newer ones need IOS XE 17.5 or later", ar: "لوحدات تحكم Wi-Fi فقط. الأحدث منها تحتاج IOS XE 17.5 أو أحدث" } }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified", note: { en: "Port 1700 by default", ar: "المنفذ 1700 افتراضيًا" } }
+  separate_network: { support: "yes" }
+  guest_page: { support: "unverified" }
+reply:
+  speed_limit:
+    - { attribute: Airespace-Data-Bandwidth-Average-Contract, value: "{down_kbps}" }
+    - { attribute: Airespace-Data-Bandwidth-Average-Contract-Upstream, value: "{up_kbps}" }
+evidence:
+  - { about: speed_limit, source: "https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/215441-configure-qos-rate-limiting-on-catalyst.html" }

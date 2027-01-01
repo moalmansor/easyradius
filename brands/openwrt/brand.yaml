@@ -1,0 +1,15 @@
+schema: 1
+key: openwrt
+name: "OpenWrt"
+order: 150
+kinds: [router, access_point]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "no", note: { en: "OpenWrt doesn't take a speed from this server. Use its own “SQM” or “nft-qos” package", ar: "لا يأخذ OpenWrt السرعة من هذا الخادم. استخدم حزمة «SQM» أو «nft-qos» فيه" } }
+  change_speed_now: { support: "no" }
+  disconnect: { support: "partial", note: { en: "Needs the option radius_das_port", ar: "يحتاج الخيار radius_das_port" } }
+  separate_network: { support: "partial", note: { en: "Needs the full package wpad", ar: "يحتاج الحزمة الكاملة wpad" } }
+  guest_page: { support: "no", note: { en: "Use CoovaChilli for a guest page", ar: "استخدم CoovaChilli لصفحة الضيوف" } }
+reply:
+  speed_limit: []
+evidence:
+  - { about: disconnect, source: "https://openwrt.org/docs/guide-user/network/wifi/basic" }

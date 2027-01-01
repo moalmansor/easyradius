@@ -37,8 +37,8 @@ def test_generated_input(operation, boss) -> None:
     def run(case: schemathesis.Case) -> None:
         boss.http.cookies.update(signed_in)
         answer = _send(boss.http, case)
-        # There is no helper here; saying so properly is right. Anything else above 500 is a crash.
-        assert answer.status_code < 500 or answer.json()["code"] == "helper_unavailable", answer.text
+        # There is no helper and no login service here; saying so is right. Anything else above 500 is a crash.
+        assert answer.status_code < 500 or answer.json()["code"] in {"helper_unavailable", "no_answer"}, answer.text
         assert answer.headers["x-content-type-options"] == "nosniff"
         if answer.status_code >= 400:
             assert answer.json()["how_to_fix"]  # every refusal says how to fix it

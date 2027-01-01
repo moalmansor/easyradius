@@ -47,7 +47,7 @@ BEGIN
 END $$;
 
 ---------------------------------------------------------------- who asks
-CREATE TYPE radius.origin AS (device uuid, tenant uuid, site uuid, zone text, brand text, interim integer, test boolean);
+CREATE TYPE radius.origin AS (device uuid, tenant uuid, site uuid, zone text, profile text, interim integer, test boolean);
 
 -- `client` is the short name of the router in the FreeRADIUS files: our device id. Our own server may ask
 -- in the name of any router ("Test a login"); only it knows the password of that entry.
@@ -59,7 +59,7 @@ DECLARE
   device_id text := CASE WHEN client = 'easyradius-self' THEN split_part(nas, ':', 3) ELSE client END;
 BEGIN
   IF device_id ~ '^[0-9a-f-]{36}$' THEN
-    SELECT d.id, d.tenant_id, d.site_id, coalesce(s.time_zone, t.time_zone), d.brand_key, d.interim_seconds, test INTO found
+    SELECT d.id, d.tenant_id, d.site_id, coalesce(s.time_zone, t.time_zone), d.profile, d.interim_seconds, test INTO found
       FROM devices d JOIN tenants t ON t.id = d.tenant_id JOIN sites s ON s.id = d.site_id
       WHERE d.id = device_id::uuid AND d.deleted_at IS NULL AND d.enabled AND t.status = 'active'
         AND (NOT test OR d.tenant_id::text = split_part(nas, ':', 2));
@@ -160,8 +160,7 @@ BEGIN
     -- Somebody wants to open the page of the router itself. Hotspots also say "Login-User", but name the phone.
     IF service IN ('Administrative-User', 'NAS-Prompt-User')
        OR (service = 'Login-User' AND radius.to_mac(radius.plain(mac)) IS NULL) THEN
-      reason := CASE WHEN coalesce((SELECT (b.definition #>> '{router_login,vpn_looks_like_login}')::boolean
-        FROM brands b WHERE b.key = o.brand), false) AND service = 'Login-User' THEN 'ok' ELSE 'router_admin_login' END;
+      reason := CASE WHEN coalesce((SELECT p.vpn_looks_like_login FROM brand_profiles p WHERE p.key = o.profile), false) AND service = 'Login-User' THEN 'ok' ELSE 'router_admin_login' END;
     END IF;
     IF reason = 'ok' THEN reason := radius.refusal(who, o, radius.to_mac(radius.plain(mac))); END IF;
     IF reason = 'ok' THEN
@@ -282,10 +281,10 @@ BEGIN
   PERFORM radius.log_login(o, who.id, radius.plain(login), radius.plain(mac), method, 'ok', NULL);
   IF EXISTS (SELECT 1 FROM user_overrides x WHERE x.user_id = who.id) THEN
     RETURN QUERY SELECT i.position + 10, login, i.attribute, i.value, i.op FROM user_reply_items i
-      WHERE i.user_id = who.id AND i.brand_key = o.brand ORDER BY i.position;
+      WHERE i.user_id = who.id AND i.profile = o.profile ORDER BY i.position;
   ELSE
     RETURN QUERY SELECT i.position + 10, login, i.attribute, i.value, i.op FROM plan_reply_items i
-      WHERE i.plan_id = who.plan_id AND i.brand_key = o.brand ORDER BY i.position;
+      WHERE i.plan_id = who.plan_id AND i.profile = o.profile ORDER BY i.position;
   END IF;
   IF decided.until IS NOT NULL THEN
     RETURN QUERY VALUES (1, login, 'Session-Timeout',

@@ -20,6 +20,7 @@ class Config:
     server_address: str | None  # the address people use, when the machine does not know it (cloud)
     allowed_hosts: tuple[str, ...]
     in_docker: bool
+    brands_dir: Path  # the brands that come with this version
 
     @property
     def master_key_file(self) -> Path:
@@ -28,6 +29,11 @@ class Config:
 
 def _url(value: str) -> str:
     return value.replace("postgresql://", "postgresql+psycopg://", 1)
+
+
+_BRANDS = Path("/opt/easyradius/current/brands")
+if (Path(__file__).parents[3] / "brands").is_dir():
+    _BRANDS = Path(__file__).parents[3] / "brands"  # in the source folder
 
 
 @cache
@@ -46,4 +52,5 @@ def config() -> Config:
         server_address=env("ER_SERVER_ADDRESS") or None,
         allowed_hosts=tuple(h for h in env("ER_ALLOWED_HOSTS", "").split(",") if h),
         in_docker=env("ER_IN_DOCKER", "") == "1",
+        brands_dir=Path(env("ER_BRANDS") or _BRANDS),
     )

@@ -13,6 +13,7 @@ from sqlalchemy import ColumnElement, or_, select
 
 from ..core import health
 from ..core.models import AuditEntry, HealthCheck, Node
+from ..core.tables import safe_cell
 from .deps import Caller, needs
 
 router = APIRouter()
@@ -93,12 +94,6 @@ def _show(row: AuditEntry) -> Entry:
     )
 
 
-def _safe(value: object) -> str:
-    """A cell that starts like a formula could run in a spreadsheet, so it gets a leading apostrophe."""
-    text = "" if value is None else str(value)
-    return f"'{text}" if text.lstrip()[:1] in {"=", "+", "-", "@", "\t"} else text
-
-
 @router.get("/audit-log", tags=["Audit log"], response_model=Entries)
 def audit_log(
     who: Auditor,
@@ -130,7 +125,7 @@ def audit_log(
                         r.changes,
                         r.ip,
                     )
-                    writer.writerow([_safe(v) for v in values])
+                    writer.writerow([safe_cell(v) for v in values])
                 yield part.getvalue()
 
         headers = {"Content-Disposition": 'attachment; filename="audit-log.csv"'}

@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from conftest import STATE, rows
+from conftest import STATE, Browser, rows
 from sqlalchemy import text
 
 from agent import probe
@@ -108,12 +108,6 @@ class World:
         self.site = rows("SELECT id FROM app.sites WHERE tenant_id = :t", t=self.tenant)[0][0]
         self.routers: list[dict[str, object]] = []
         self.plan = self.new_plan("Staff")
-        for brand in ("mikrotik", "other"):
-            self.run(
-                "INSERT INTO app.brands (key, name, schema_version, definition, checksum)"
-                " VALUES (:k, :k, 1, '{}', '') ON CONFLICT DO NOTHING",
-                k=brand,
-            )
         self.router = self.new_router("127.0.0.2")
 
     def run(self, sql: str, **values: object) -> None:
@@ -135,8 +129,8 @@ class World:
     def new_router(self, address: str, *, older: bool = False, brand: str = "mikrotik", sync: bool = True) -> str:
         made = str(uuid.uuid5(uuid.NAMESPACE_DNS, address))  # FreeRADIUS remembers it for some seconds
         self.run(
-            "INSERT INTO app.devices (id, tenant_id, site_id, brand_key, name, address, secret_enc)"
-            " VALUES (:id, :t, :s, :b, :n, :a, '')",
+            "INSERT INTO app.devices (id, tenant_id, site_id, brand_key, profile, name, address, secret_enc)"
+            " VALUES (:id, :t, :s, :b, :b, :n, :a, '')",
             id=made, t=self.tenant, s=self.site, b=brand, n=made, a=address,
         )  # fmt: skip
         self.routers.append({"id": made, "address": address, "secret": SECRET, "older": older})
@@ -206,7 +200,7 @@ def world(radius: str) -> Iterator[World]:
     yield made
     made.routers = []
     made.sync()
-    with_all = "app.devices, app.plans, app.users, app.brands, app.unknown_devices, app.alerts, radius.radacct"
+    with_all = "app.devices, app.plans, app.users, app.unknown_devices, app.alerts, radius.radacct"
     import psycopg
 
     from easyradius.core.config import config
@@ -464,3 +458,95 @@ def test_strange_names(world: World) -> None:
         world.person(name, "pw-of-all")
         assert accepted(world.login(name, "pw-of-all")), (name, world.reason())
         assert rows("SELECT username FROM radius.login_events ORDER BY id DESC LIMIT 1")[0][0] == name
+
+
+# Number of the vendor, number of the value, and the value itself, as the routers of each brand read them.
+def _number(vendor: int, kind: int, value: int) -> tuple[int, int, bytes]:
+    return vendor, kind, value.to_bytes(4)
+
+
+_WISPR = {_number(14122, 7, 2_000_000), _number(14122, 8, 10_000_000)}
+ON_THE_WIRE = {
+    "mikrotik": {(14988, 8, b"2000k/10000k")},
+    "cisco": {_number(14179, 7, 10_000), _number(14179, 13, 2_000)},
+    "meraki": {_number(3561, 135, 2_000_000), _number(3561, 136, 10_000_000), (0, 11, b"Staff")},
+    "aruba_central": {(14823, 1, b"Staff")},
+    "aruba_instant_on": set(),
+    "fortinet": {(12356, 1, b"Staff")},
+    "huawei": {_number(2011, 2, 2_000_000), _number(2011, 5, 10_000_000)},
+    "pfsense": {_number(13644, 1, 2_000_000), _number(13644, 2, 10_000_000)},
+    "openwrt": set(),
+    "coovachilli": {_number(14559, 4, 2_000), _number(14559, 5, 10_000)},
+    **dict.fromkeys(
+        ("pfsense/opnsense", "unifi", "omada", "ruckus", "ruijie", "grandstream", "cambium", "other"), _WISPR
+    ),
+}
+LOGIN, FRAMED, ADMINISTRATIVE = 1, 2, 6
+
+
+def _sent(answer: probe.Answer) -> set[tuple[int, int, bytes]]:
+    found = {(0, k, v) for k, v in answer.attributes if k == 11}
+    for kind, value in answer.attributes:
+        if kind == 26:
+            vendor, rest = int.from_bytes(value[:4]), value[4:]
+            while rest:
+                found.add((vendor, rest[0], rest[2 : rest[1]]))
+                rest = rest[rest[1] :]
+    return found
+
+
+def test_every_brand_gets_its_own_answer(world: World) -> None:
+    """The same person and plan, and a router that changes its brand. Also: what may look like an admin login."""
+    from easyradius.core import access
+    from easyradius.core.db import system_session
+    from easyradius.core.models import Plan
+
+    with system_session() as db:
+        plan = db.get_one(Plan, world.plan)
+        plan.down_kbps, plan.up_kbps = 10_000, 2_000
+        access.write_plan_answers(db, plan)
+    assert {r[0] for r in rows("SELECT key FROM app.brand_profiles")} == set(ON_THE_WIRE)
+    world.person("sara", "pw-of-sara")
+    for profile, expected in ON_THE_WIRE.items():
+        world.run(
+            "UPDATE app.devices SET brand_key = split_part(:p, '/', 1), profile = :p WHERE id = :d",
+            p=profile, d=world.router,
+        )  # fmt: skip
+        answer = world.login("sara", "pw-of-sara")
+        assert accepted(answer) and _sent(answer) == expected, (profile, _sent(answer))
+        assert accepted(world.login("sara", "pw-of-sara", "mschap", service=FRAMED)), profile  # VPN
+        assert accepted(world.login("sara", "pw-of-sara", service=LOGIN)), profile  # a hotspot names the phone
+        unclear = world.login("sara", "pw-of-sara", service=LOGIN, mac=None)
+        assert accepted(unclear) is (profile == "pfsense/opnsense"), profile
+        assert refused(world.login("sara", "pw-of-sara", service=ADMINISTRATIVE)), profile
+
+
+def test_only_the_code(world: World) -> None:
+    """Some login pages ask for the code and nothing else."""
+    world.voucher("k7m4rtdx")
+    assert accepted(world.login("K7M4-RTDX", ""))
+    world.person("sara", "pw-of-sara")
+    assert refused(world.login("sara", ""))
+
+
+def test_test_a_login(world: World, boss: Browser, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Through the interface, with the real login service."""
+    from easyradius.core import access, system
+    from easyradius.core.db import system_session
+    from easyradius.core.models import Plan
+
+    monkeypatch.setattr(system, "radius_login", lambda _db: system.Login("x", "x", SELF_SECRET))
+    with system_session() as db:
+        plan = db.get_one(Plan, world.plan)
+        plan.down_kbps, plan.up_kbps = 10_000, 2_000
+        access.write_plan_answers(db, plan)
+    world.person("sara", "pw-of-sara")
+    test = {"username": "sara", "password": "pw-of-sara", "device_id": world.router}
+    found = boss("POST", "/tools/test-login", **test)
+    assert (found["accepted"], found["reason"], found["plan"], found["down_kbps"]) == (True, "ok", "Staff", 10_000)
+    assert found["sent"] == [{"name": "Mikrotik-Rate-Limit", "value": "2000k/10000k"}]
+    found = boss("POST", "/tools/test-login", **{**test, "password": "no"})
+    assert (found["accepted"], found["reason"], found["sent"]) == (False, "wrong_password", [])
+    assert boss("POST", "/tools/test-login", **{**test, "method": "chap"})["reason"] == "method_not_supported"
+    assert boss("POST", "/tools/test-login", username="nobody")["reason"] == "unknown_user"
+    assert "pw-of-sara" not in str(boss("GET", "/audit-log"))

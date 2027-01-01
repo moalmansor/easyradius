@@ -24,6 +24,33 @@ class SecuritySettings(BaseModel):
         return self
 
 
+class Server(BaseModel):
+    """Key `server`, for the whole installation."""
+
+    address: str | None = None
+
+
+class Connections(BaseModel):
+    """Key `connections`, one per organization: how people connect here."""
+
+    secure_wifi: bool = True
+    guest_page: bool = True
+    vpn: bool = False
+    cable: bool = False
+
+    @property
+    def needs_nt(self) -> bool:
+        """These ways check a password without sending it, and that works only with this kind of hash."""
+        return self.secure_wifi or self.vpn or self.cable
+
+
+class VoucherSettings(BaseModel):
+    """Key `vouchers`, one per organization. The page where guests type the code, for the QR code."""
+
+    login_page: str | None = None
+    wifi_name: str | None = None
+
+
 class SetupState(BaseModel):
     """Key `setup`, for the whole installation."""
 
@@ -58,6 +85,10 @@ def save(db: Session, key: str, value: BaseModel, tenant: UUID | None = None, ad
         db.add(row)
     row.value = value.model_dump(mode="json")
     row.updated_by = admin
+
+
+def connections(db: Session, tenant: UUID) -> Connections:
+    return load(db, "connections", Connections, tenant) or Connections()
 
 
 def security(db: Session, tenant: UUID | None) -> SecuritySettings:

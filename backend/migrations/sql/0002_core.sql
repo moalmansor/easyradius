@@ -62,11 +62,20 @@ CREATE TABLE brands (
 );
 COMMENT ON TABLE brands IS 'Brand definition files (brands/<key>/) with their guides and logo, loaded at start-up. The files are the source of truth.';
 
+CREATE TABLE brand_profiles (
+  key text PRIMARY KEY,
+  brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
+  vpn_looks_like_login boolean NOT NULL DEFAULT false
+);
+CREATE INDEX brand_profiles_brand_idx ON brand_profiles (brand_key);
+COMMENT ON TABLE brand_profiles IS 'How the answers for a router are written. Usually one per brand; a model that wants other answers has its own (key brand/model).';
+
 CREATE TABLE devices (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
   site_id uuid NOT NULL REFERENCES sites ON DELETE NO ACTION,
   brand_key text NOT NULL REFERENCES brands,
+  profile text NOT NULL REFERENCES brand_profiles,
   kind text NOT NULL DEFAULT 'router' CHECK (kind IN ('router','access_point','controller','switch')),
   model text,
   name text NOT NULL,
@@ -89,6 +98,7 @@ CREATE UNIQUE INDEX devices_address_idx ON devices (address) WHERE deleted_at IS
 CREATE UNIQUE INDEX devices_name_idx ON devices (tenant_id, lower(name)) WHERE deleted_at IS NULL;
 CREATE INDEX devices_site_idx ON devices (site_id);
 CREATE INDEX devices_brand_idx ON devices (brand_key);
+CREATE INDEX devices_profile_idx ON devices (profile);
 CREATE INDEX devices_admin_idx ON devices (allow_older_confirmed_by);
 COMMENT ON TABLE devices IS 'Network devices: routers, access points and switches (RADIUS clients). The address is unique in the whole installation because it is how FreeRADIUS recognizes a device. last_problem comes from the FreeRADIUS log. when_server_down = what the admin says the router does when this server is off (NULL = not said yet).';
 
@@ -103,14 +113,14 @@ COMMENT ON TABLE unknown_devices IS 'Addresses that tried to talk to the server 
 
 CREATE TABLE plan_reply_items (
   plan_id uuid NOT NULL REFERENCES plans ON DELETE CASCADE,
-  brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
+  profile text NOT NULL REFERENCES brand_profiles ON DELETE CASCADE,
   position smallint NOT NULL,
   attribute text NOT NULL,
   op text NOT NULL DEFAULT ':=',
   value text NOT NULL,
-  PRIMARY KEY (plan_id, brand_key, position)
+  PRIMARY KEY (plan_id, profile, position)
 );
-CREATE INDEX plan_reply_items_brand_idx ON plan_reply_items (brand_key);
+CREATE INDEX plan_reply_items_profile_idx ON plan_reply_items (profile);
 COMMENT ON TABLE plan_reply_items IS 'Compiled from plan + brand definition whenever either changes, in the same transaction. FreeRADIUS only reads it.';
 
 CREATE TABLE router_steps (
@@ -175,14 +185,14 @@ COMMENT ON TABLE user_overrides IS 'Personal limits that replace the plan''s lim
 
 CREATE TABLE user_reply_items (
   user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
-  brand_key text NOT NULL REFERENCES brands ON DELETE CASCADE,
+  profile text NOT NULL REFERENCES brand_profiles ON DELETE CASCADE,
   position smallint NOT NULL,
   attribute text NOT NULL,
   op text NOT NULL DEFAULT ':=',
   value text NOT NULL,
-  PRIMARY KEY (user_id, brand_key, position)
+  PRIMARY KEY (user_id, profile, position)
 );
-CREATE INDEX user_reply_items_brand_idx ON user_reply_items (brand_key);
+CREATE INDEX user_reply_items_profile_idx ON user_reply_items (profile);
 COMMENT ON TABLE user_reply_items IS 'Same as plan_reply_items, only for users with personal limits.';
 
 -- Devices without a password, groups and personal Wi-Fi passwords are added in Phase 5b.

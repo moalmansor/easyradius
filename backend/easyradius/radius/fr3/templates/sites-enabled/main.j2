@@ -62,6 +62,10 @@ server main {
 		if (&control:Tmp-String-1 == "pap") {
 			# People type voucher codes as they like: KX7M-4RTD, kx7m4rtd ...
 			if (&control:Tmp-String-2 == "voucher") {
+				# Some login pages ask only for the code.
+				if (&User-Password == "") {
+					update request { &User-Password := "%{User-Name}" }
+				}
 				update request { &User-Password := "%{tolower:%{User-Password}}" }
 				if (&User-Password =~ /^([a-z0-9]+)[- ]([a-z0-9]+)$/) {
 					update request { &User-Password := "%{1}%{2}" }

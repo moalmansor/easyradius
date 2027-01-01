@@ -34,6 +34,7 @@ cp -a frontend/dist "$out/web"
 
 echo "== Service files"
 cp -a backend/migrations "$out/migrations"
+cp -a brands "$out/brands"
 mkdir -p "$out/packaging"
 cp -a packaging/database packaging/systemd "$out/packaging/"
 cp -a packaging/easyradius.sh "$out/packaging/"

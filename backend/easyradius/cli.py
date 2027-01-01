@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, text
 
 from . import backup
-from .core import audit, configure, crypto, health, helper, passwords, settings, system, webcert
+from .core import access, audit, configure, crypto, health, helper, passwords, settings, system, webcert
 from .core.config import config
 from .core.db import engine, system_session
 from .core.errors import AppError
@@ -140,6 +140,8 @@ def _password(args: argparse.Namespace, *, twice: bool) -> str:
 def make_backup(args: argparse.Namespace) -> int:
     password = _password(args, twice=True)
     path = backup.create(Path(args.folder), password)
+    with system_session() as db:
+        audit.record(db, audit.CLI, system.main_tenant(db).id, "backup.created", "backup", None, path.name)
     print(f"Backup saved: {path} ({path.stat().st_size / 1_000_000:.1f} MB)\nCopy it to another place, too.")
     return 0
 
@@ -170,6 +172,7 @@ def restore(args: argparse.Namespace) -> int:
         audit.record(db, audit.CLI, system.main_tenant(db).id, "backup.restored", "backup", None, source.name)
         applied = configure.apply(db, "after a restore", force=True)
     _report(applied)
+    access.sync_devices()
     print("The backup is restored.")
     return 0
 
@@ -216,6 +219,7 @@ def config_apply(args: argparse.Namespace) -> int:
     with system_session() as db:
         applied = configure.apply(db, "command line", force=args.force)
     _report(applied)
+    access.sync_devices()
     print("The configuration is active, and a test login works.")
     return 0
 
@@ -226,6 +230,7 @@ def config_rollback(args: argparse.Namespace) -> int:
         if applied.result is ApplyResult.ACTIVE:
             audit.record(db, audit.CLI, system.main_tenant(db).id, "config.rollback", "config", args.version)
     _report(applied)
+    access.sync_devices()
     print("The earlier configuration is active again, and a test login works.")
     return 0
 
@@ -241,6 +246,9 @@ def migrate(_args: argparse.Namespace) -> int:
     command.upgrade(Config(str(folder / "alembic.ini")), "head")
     with create_engine(config().owner_database_url).begin() as connection:
         permissions.store(connection)
+    with system_session() as db:
+        for problem in access.load_brands(db):
+            print(f"One of your own brands was left out. {problem}", file=sys.stderr)
     return 0
 
 

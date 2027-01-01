@@ -1,0 +1,21 @@
+schema: 1
+key: mikrotik
+name: "MikroTik"
+order: 10
+kinds: [router, access_point, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "yes" }
+  change_speed_now: { support: "yes" }
+  disconnect: { support: "partial", note: { en: "Must be turned on in the router: step 3 of the setup instructions", ar: "يجب تفعيله في الراوتر: الخطوة 3 من خطوات الإعداد" } }
+  separate_network: { support: "partial", note: { en: "Wi-Fi only", ar: "لشبكات Wi-Fi فقط" } }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: Mikrotik-Rate-Limit, value: "{up_kbps}k/{down_kbps}k" }
+models:
+  - key: routeros7
+    name: "RouterOS 7"
+  - key: routeros6
+    name: "RouterOS 6"
+evidence:
+  - { about: speed_limit, source: "https://manual.mikrotik.com/docs/authentication-authorization-accounting/radius" }

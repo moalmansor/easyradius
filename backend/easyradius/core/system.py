@@ -51,6 +51,15 @@ def new_setup_code(db: Session) -> str:
     return code
 
 
+def server_address(db: Session) -> str:
+    """What people type into a router: what the admin chose, then the settings of the server, then a guess."""
+    chosen = settings.load(db, "server", settings.Server)
+    found = (chosen.address if chosen else None) or config().server_address
+    if found:
+        return found
+    return next(iter(webcert.own_addresses()), socket.gethostname())
+
+
 def link_address(host: str, web_name: str | None) -> str:
     """The address for links in emails. The Host header is only used when it is really ours: otherwise
     someone could ask for a reset link that leads to their own server."""

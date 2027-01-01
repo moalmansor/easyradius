@@ -1,0 +1,17 @@
+schema: 1
+key: coovachilli
+name: "CoovaChilli"
+order: 160
+kinds: [router]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "yes" }
+  change_speed_now: { support: "yes" }
+  disconnect: { support: "partial", note: { en: "Needs coaport 3799 in its settings", ar: "يحتاج coaport 3799 في إعداداته" } }
+  separate_network: { support: "no" }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: ChilliSpot-Bandwidth-Max-Up, value: "{up_kbps}" }
+    - { attribute: ChilliSpot-Bandwidth-Max-Down, value: "{down_kbps}" }
+evidence:
+  - { about: protected_requests, source: "https://github.com/coova/coova-chilli/blob/master/src/redir.c" }

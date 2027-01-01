@@ -1,0 +1,17 @@
+schema: 1
+key: cambium
+name: "Cambium"
+order: 130
+kinds: [access_point, switch]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "yes" }
+  change_speed_now: { support: "unverified" }
+  disconnect: { support: "unverified" }
+  separate_network: { support: "yes" }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+evidence:
+  - { about: speed_limit, source: "https://community.cambiumnetworks.com/t/how-do-i-rate-limit-my-wireless-client-traffic/45059" }

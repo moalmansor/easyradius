@@ -1,0 +1,20 @@
+schema: 1
+key: meraki
+name: "Cisco Meraki"
+order: 40
+kinds: [access_point, switch]
+one_password_for_all: true   # its settings have a single field for many access points
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "partial", note: { en: "Guest page: the exact speed. Secure Wi-Fi: make a group policy in Meraki with the same name as the plan", ar: "صفحة الضيوف: السرعة بالضبط. الشبكة الآمنة: أنشئ «Group policy» في Meraki بالاسم نفسه للباقة" } }
+  change_speed_now: { support: "partial", note: { en: "Only by changing the group policy", ar: "فقط بتغيير الـ group policy" } }
+  disconnect: { support: "yes" }
+  separate_network: { support: "yes" }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: Maximum-Data-Rate-Upstream, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: Maximum-Data-Rate-Downstream, value: "{min(down_bps, 4294967295)}" }
+    - { attribute: Filter-Id, value: "{plan_name}" }
+evidence:
+  - { about: speed_limit, source: "https://documentation.meraki.com/General_Administration/Cross-Platform_Content/Configuring_RADIUS_Authentication_with_a_Sign-on_Splash_Page" }
+  - { about: speed_limit, source: "https://documentation.meraki.com/MR/Group_Policies_and_Block_Lists/Using_RADIUS_Attributes_to_Apply_Group_Policies" }

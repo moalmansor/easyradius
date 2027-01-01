@@ -1,0 +1,33 @@
+schema: 1
+key: pfsense
+name: "pfSense / OPNsense"
+order: 140
+kinds: [router]
+features:   # yes = the vendor describes it, partial = with limits, no = not possible, unverified = not tested yet
+  speed_limit: { support: "yes" }
+  change_speed_now: { support: "no" }
+  disconnect: { support: "no", note: { en: "It asks again every minute instead: turn on “Reauthenticate users every minute”", ar: "بدلًا من ذلك يسأل كل دقيقة: فعّل «Reauthenticate users every minute»" } }
+  separate_network: { support: "no", note: { en: "Not on the guest page", ar: "لا يعمل مع صفحة الضيوف" } }
+  guest_page: { support: "yes" }
+reply:
+  speed_limit:
+    - { attribute: pfSense-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+    - { attribute: pfSense-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+models:
+  - key: pfsense
+    name: "pfSense"
+  - key: opnsense
+    name: "OPNsense"
+    features:
+      speed_limit: { support: "unverified", note: { en: "Turn on the traffic shaper first", ar: "فعّل الـ traffic shaper أولًا" } }
+      disconnect: { support: "no", note: { en: "The router ends the session when its time is over", ar: "ينهي الراوتر الجلسة عند انتهاء وقتها" } }
+    reply:
+      speed_limit:
+        - { attribute: WISPr-Bandwidth-Max-Up, value: "{min(up_bps, 4294967295)}" }
+        - { attribute: WISPr-Bandwidth-Max-Down, value: "{min(down_bps, 4294967295)}" }
+    router_login: { vpn_looks_like_login: true }   # it sends Service-Type = Login-User for VPN users, too
+evidence:
+  - { about: speed_limit, source: "https://github.com/pfsense/pfsense/blob/master/src/etc/inc/captiveportal.inc" }
+  - { about: router_login, source: "https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/library/OPNsense/Auth/Radius.php" }
+  - { about: protected_requests, source: "https://redmine.pfsense.org/issues/15952" }
+  - { about: protected_requests, source: "https://forum.opnsense.org/index.php?topic=46773.0" }
