@@ -38,7 +38,7 @@ services:
       - database-password:/run/database-password
 
   db:
-    image: postgres:18.7
+    image: postgres:19.0
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD_FILE: /run/database-password/password
