@@ -65,11 +65,15 @@ def _connection(db: Session, number: int) -> Any:
     return db.execute(
         text(
             """SELECT r.radacctid, r.username, r.acctsessionid, host(r.framedipaddress) AS framedipaddress, r.user_id,
-                 host(r.nasipaddress) AS nasipaddress, r.callingstationid, r.acctstoptime
+                 host(r.nasipaddress) AS nasipaddress, r.callingstationid, r.acctstoptime, r.speed_mode
                FROM radius.radacct r WHERE r.radacctid = :id"""
         ),
         {"id": number},
     ).one_or_none()
+
+
+def _told(db: Session, number: int, mode: str) -> None:
+    db.execute(text("SELECT radius.speed_changed(:id, :mode)"), {"id": number, "mode": mode})
 
 
 def run(db: Session, command: DeviceCommand) -> Outcome:
@@ -83,6 +87,8 @@ def run(db: Session, command: DeviceCommand) -> Outcome:
     else:
         definition = access.brand_of(db, device.brand_key).definition
         outcome, cause = _send(db, command, device, definition, connection)
+        if command.cause == "changed" and outcome in ("refused", "not_supported"):
+            _told(db, connection.radacctid, connection.speed_mode)  # it will say the same the next time
     command.status, command.error_cause = outcome, cause
     command.attempts += 1
     command.finished_at = datetime.now(UTC)
@@ -102,7 +108,7 @@ def _send(
     mode = "normal"
     if not disconnect:
         own = (command.down_kbps, command.up_kbps) if command.cause == "admin" else None
-        mode = "custom" if own else command.cause
+        mode = "custom" if own else connection.speed_mode if command.cause == "changed" else command.cause
         speed = _speed(db, connection.user_id, mode, definition, device.profile, own)
         if not speed:
             return "not_supported", None
@@ -118,15 +124,13 @@ def _send(
     except AppError as error:
         sent = Commanded(CommandResult.FAILED, error.technical or error.code)
     if sent.result is CommandResult.DONE and not disconnect:
-        db.execute(
-            text("SELECT radius.speed_changed(:id, :mode)"),
-            {"id": connection.radacctid, "mode": mode},
-        )
+        _told(db, connection.radacctid, mode)
     return sent.result.value, sent.cause
 
 
 def run_waiting(db: Session, command_id: UUID) -> Outcome | None:
-    """What the worker does. A router that refuses a new speed loses the connection: the next sign-in has it."""
+    """What the worker does. When an allowance asks for another speed and the router refuses, the connection is ended:
+    the next sign-in has it. After a change by an admin it goes on with the old speed instead."""
     claimed = db.execute(
         update(DeviceCommand)
         .where(DeviceCommand.id == command_id, DeviceCommand.status == "pending")
@@ -138,7 +142,7 @@ def run_waiting(db: Session, command_id: UUID) -> Outcome | None:
     command = db.get_one(DeviceCommand, command_id)
     db.refresh(command)
     outcome = run(db, command)
-    if command.kind == "change_speed" and outcome in ("refused", "not_supported"):
+    if command.kind == "change_speed" and command.cause != "changed" and outcome in ("refused", "not_supported"):
         db.execute(text("SELECT radius.command(:s, 'disconnect', :c)"), {"s": command.radacctid, "c": "new_speed"})
     if outcome not in ("done", "over"):
         log.warning("command %s (%s, %s): %s %s", command.id, command.kind, command.cause, outcome, command.error_cause)

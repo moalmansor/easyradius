@@ -170,10 +170,10 @@ def send_report(report_id: str) -> None:
                 letter.add_attachment(content, maintype=kind, subtype=rest, filename=name)
                 email.send(sender, password, letter)
                 message.status, message.sent_at = "sent", datetime.now(UTC)
+                row.last_sent_at = message.sent_at
             except AppError as error:
                 message.status, message.error = "failed", error.code
                 log.warning("report %s was not sent: %s", report_id, error.code)
-        row.last_sent_at = datetime.now(UTC)
 
 
 @app.task(name="send_command", queue="commands")

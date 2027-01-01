@@ -346,7 +346,8 @@ BEGIN
   IF wanted = 'change_speed' AND NOT s.can_change_speed THEN wanted := 'disconnect'; END IF;  -- the new speed starts at the next sign-in
   IF wanted = 'disconnect' AND NOT s.can_disconnect THEN RETURN NULL; END IF;
   IF EXISTS (SELECT 1 FROM device_commands c WHERE c.radacctid = session AND c.cause = why
-               AND c.created_at > now() - interval '5 minutes') THEN RETURN NULL; END IF;
+               AND c.created_at > now() - interval '5 minutes'
+               AND NOT (why = 'changed' AND c.status = 'done')) THEN RETURN NULL; END IF;
   INSERT INTO device_commands (tenant_id, device_id, radacctid, kind, cause) VALUES (s.tenant_id, s.device_id, session, wanted, why)
     RETURNING id INTO made;
   PERFORM jobs.procrastinate_defer_jobs_v2(ARRAY[ROW('commands', 'send_command', 0, NULL, NULL,
@@ -354,10 +355,23 @@ BEGIN
   RETURN made;
 END $$;
 
--- The router took the new speed.
+-- The speed that somebody should have now. The same rules as access.speeds and access.slow_speeds.
+CREATE FUNCTION radius.speed_of(who uuid, mode text, OUT down integer, OUT up integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+  SELECT CASE WHEN mode = 'slow' THEN least(p.slow_down_kbps, n.down) ELSE n.down END,
+         CASE WHEN mode = 'slow' THEN least(p.slow_up_kbps, n.up) ELSE n.up END
+    FROM users u LEFT JOIN plans p ON p.id = u.plan_id LEFT JOIN user_overrides x ON x.user_id = u.id,
+      LATERAL (SELECT 'speed' = ANY (coalesce(x.unlimited, '{}')) AS free) f,
+      LATERAL (SELECT CASE WHEN NOT f.free THEN coalesce(x.down_kbps, p.down_kbps) END AS down,
+                      CASE WHEN NOT f.free THEN coalesce(x.up_kbps, p.up_kbps) END AS up) n
+    WHERE u.id = who
+$$;
+
+-- The router took the new speed (or refused it for good: then it is not asked again).
 CREATE FUNCTION radius.speed_changed(session bigint, mode text) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = radius, pg_temp AS $$
-  UPDATE radacct SET speed_mode = mode WHERE radacctid = session
+  UPDATE radacct r SET speed_mode = mode, told_down_kbps = n.down, told_up_kbps = n.up
+    FROM radacct s LEFT JOIN LATERAL radius.speed_of(s.user_id, mode) n ON true WHERE s.radacctid = session AND r.radacctid = s.radacctid
 $$;
 
 -- Brings the open connections of one person in line with what is left of the allowance.
@@ -389,7 +403,10 @@ DECLARE
 BEGIN
   FOR found IN
     WITH live AS MATERIALIZED (
-      SELECT r.radacctid, r.user_id, r.site_id, r.client_device_id, r.speed_mode FROM radacct r JOIN devices d ON d.id = r.device_id
+      SELECT r.radacctid, r.user_id, r.site_id, r.client_device_id, r.speed_mode,
+          b.can_change_speed AND r.speed_mode <> 'custom' AND (r.told_down_kbps, r.told_up_kbps) IS DISTINCT FROM (n.down, n.up) AS other_speed
+        FROM radacct r JOIN devices d ON d.id = r.device_id JOIN brand_profiles b ON b.key = d.profile
+          LEFT JOIN LATERAL radius.speed_of(r.user_id, r.speed_mode) n ON true
         WHERE r.acctstoptime IS NULL AND r.user_id IS NOT NULL AND (people IS NULL OR r.user_id = ANY (people))
           AND radius.is_online(r.acctstoptime, r.acctupdatetime, d.interim_seconds)),
     hours AS MATERIALIZED (
@@ -413,6 +430,9 @@ BEGIN
       IF radius.command(found.radacctid, 'disconnect', found.why) IS NOT NULL THEN asked := asked + 1; END IF;
     ELSIF found.speed_mode = 'slow' OR people IS NOT NULL THEN
       PERFORM radius.enforce(found.user_id, found.client_device_id);  -- a new period, or more data was given
+    END IF;
+    IF found.why IS NULL AND found.other_speed THEN  -- the plan, or the limits of the person, were changed
+      PERFORM radius.command(found.radacctid, 'change_speed', 'changed');
     END IF;
   END LOOP;
   RETURN asked;
@@ -484,10 +504,12 @@ BEGIN
     fresh := true;
     INSERT INTO radacct (acctsessionid, acctuniqueid, username, nasipaddress, nasporttype, acctstarttime, acctupdatetime, acctsessiontime,
         acctinputoctets, acctoutputoctets, calledstationid, callingstationid, framedipaddress, tenant_id, site_id, device_id, user_id,
-        client_device_id, plan_id, speed_mode)
-      VALUES (radius.plain(session), unique_id, radius.plain(login), nas, nullif(port_type, ''), happened - make_interval(secs => seconds),
+        client_device_id, plan_id, speed_mode, told_down_kbps, told_up_kbps)
+      SELECT radius.plain(session), unique_id, radius.plain(login), nas, nullif(port_type, ''), happened - make_interval(secs => seconds),
         happened, 0, 0, 0, radius.plain(called), coalesce(address::text, radius.plain(mac)), phone_ip, o.tenant, o.site, o.device, owner.id,
-        phone, owner.plan_id, CASE WHEN about[3] = 'slow' THEN 'slow' ELSE 'normal' END)
+        phone, owner.plan_id, m.mode, n.down, n.up
+        FROM (VALUES (CASE WHEN about[3] = 'slow' THEN 'slow' ELSE 'normal' END)) m(mode)
+          LEFT JOIN LATERAL radius.speed_of(owner.id, m.mode) n ON true
       ON CONFLICT (acctuniqueid) DO UPDATE SET acctupdatetime = greatest(radacct.acctupdatetime, excluded.acctupdatetime)
       RETURNING * INTO old;
   END IF;

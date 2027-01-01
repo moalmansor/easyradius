@@ -376,6 +376,12 @@ def test_a_report_by_email(boss, place, smtp):  # noqa: F811
     (letter,) = smtp.letters
     assert "application/pdf" in letter and "usage-user-" in letter
     assert boss("GET", "/scheduled-reports")[0]["last_sent_at"]
+    force(
+        "UPDATE app.scheduled_reports SET last_sent_at = NULL; UPDATE app.message_providers SET config = jsonb_set(config, '{port}', '9')"
+    )
+    jobs.send_report(**args)
+    assert boss("GET", "/scheduled-reports")[0]["last_sent_at"] is None  # the mail server was away: not sent
+    assert boss("GET", "/messages")[0]["status"] == "failed"
     boss("PUT", f"/scheduled-reports/{made['id']}", **data, enabled=False)
     jobs.send_report(**args)
     assert len(smtp.letters) == 1

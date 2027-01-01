@@ -301,20 +301,23 @@ One change at a time (database lock). Versions are kept in `config_versions`, an
 
 ### 3.9 Usage, allowances and stale sessions
 
-- FreeRADIUS writes usage reports with `radius.account(...)`. It updates the standard `radacct` row (64-bit, Gigawords included) and adds only the **increase** to `usage_hourly`. A session that crosses a reset is therefore split correctly.
+- FreeRADIUS writes usage reports with `radius.account(...)`. It updates the standard `radacct` row (64-bit, Gigawords included) and adds only the **increase** to `usage_hourly`, `usage_daily` and `usage_totals`. A session that crosses a reset is therefore split correctly.
 - The current period is calculated in PostgreSQL from the plan's reset day and hour and the organization's time zone, so daylight-saving changes and short months are handled. Resets happen on full hours.
-- If the database is unavailable, reports are buffered on disk (`detail` files) and replayed.
+- If the database is unavailable, reports are buffered on disk (`detail` files) and replayed with the time they waited. A report that the working database refuses goes to a second file, so that it does not hold up the others.
 - **Stale sessions**: no report for three intervals plus one minute → the session is marked closed and no longer counts for "devices at once". If the device reports again, the session reopens.
 - **Accounting-On/Off** closes all sessions of that device at once.
 - **Limit reached mid-session**: `radius.account` notices it and queues a `device_commands` row (`NOTIFY` wakes the worker): disconnect, or change to the slow speed. At a reset the normal speed is restored. The most that can be over-used is one report interval of traffic; the help text says so.
 - Closed sessions move to monthly archive partitions after 62 days; `usage_daily` serves the reports.
+- MikroTik, Cambium, CoovaChilli and pfSense also hear how much data is left and stop by themselves.
+- What changed compared with the first plan: [ADR 0027](decisions/0027-phase-3-details.md).
 
 ### 3.10 Disconnect and change speed
 
-- The worker sends requests with FreeRADIUS's own `radclient`, using the attributes the brand file asks for. The password is passed by file, never on the command line.
+- The worker asks the root helper, which sends the request with FreeRADIUS's own `radclient`, using the attributes the brand file asks for. The password is passed by file, never on the command line.
 - The port comes from the brand (3799, or 1700 for some Cisco devices) and can be changed per device.
 - For devices connected by TLS, the request travels back through their open connection (FreeRADIUS "reverse CoA").
-- Answers become plain words: done / the device refused / no answer / this brand can't do it. If speed cannot be changed live, the choice is offered: "Disconnect now; the new speed applies when they reconnect."
+- Each open connection keeps the speed that its router was told. When the plan or the person gets another speed, the router is told within a minute.
+- Answers become plain words: done / the device refused / no answer / this brand can't do it. If speed cannot be changed live, the choice is offered: "Disconnect now; the new speed applies when they reconnect." When an allowance asks for the new speed, the connection is ended by itself.
 
 ### 3.11 Logins without EAP
 
@@ -360,7 +363,7 @@ One table in code maps each code to a title, an explanation and a suggested fix 
 |---|---|---|
 | `wrong_password` | Wrong password | FreeRADIUS |
 | `unknown_user` | No account with this name | precheck |
-| `data_used_up`, `time_used_up` | Monthly data used up / Daily time used up (names the period) | authorize |
+| `data_used_up_day` … `_total`, `time_used_up_day` … `_total` | Monthly data used up / Daily time used up (names the period) | authorize |
 | `outside_hours` | Outside allowed hours | authorize |
 | `too_many_devices` | Too many devices at once | authorize |
 | `paused`, `disabled`, `expired`, `voucher_expired` | Account paused / disabled / expired, Voucher expired | precheck |
@@ -1347,8 +1350,7 @@ erDiagram
   plan_reply_items {
     uuid plan_id PK,FK
     text profile PK,FK
-    text mode PK
-    text packet PK
+    text part PK
     smallint position PK
   }
   plans ||--o{ plan_reply_items : "plan_id"
@@ -1492,7 +1494,7 @@ Indexes: `plan_hours_plan_idx btree (plan_id)`
 
 #### `app.calendar_exceptions`
 
-Holidays, exam days and Ramadan hours. They replace the allowed hours of plans that have allowed hours; other plans are not touched. NULL site or plan = all. The most exact entry wins: plan and site, then plan, then site, then all.
+Special days: closed, or other hours. Only for plans with allowed hours. The most exact entry wins: plan and site, then plan, then site, then all.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
@@ -1506,6 +1508,7 @@ Holidays, exam days and Ramadan hours. They replace the allowed hours of plans t
 | `kind` | text |  |  |  |
 | `start_time` | time | yes |  |  |
 | `end_time` | time | yes |  |  |
+| `created_at` | timestamptz |  | `now()` |  |
 
 Indexes: `calendar_exceptions_tenant_idx btree (tenant_id, first_day)`; `calendar_exceptions_site_idx btree (site_id)`; `calendar_exceptions_plan_idx btree (plan_id)`
 
@@ -1573,6 +1576,9 @@ How the answers for a router are written. Usually one per brand; a model that wa
 | `key` | text |  |  | PK |
 | `brand_key` | text |  |  | FK → brands(key), on delete cascade |
 | `vpn_looks_like_login` | boolean |  | `false` |  |
+| `can_disconnect` | boolean |  | `true` |  |
+| `can_change_speed` | boolean |  | `true` |  |
+| `data_limit` | jsonb |  | `'[]'` |  |
 
 Indexes: `brand_profiles_brand_idx btree (brand_key)`
 
@@ -1596,7 +1602,7 @@ Network devices: routers, access points and switches (RADIUS clients). The addre
 | `secret_enc` | bytea | yes |  |  |
 | `radsec_certificate_id` | uuid | yes |  | FK → certificates(id) |
 | `coa_address` | inet | yes |  |  |
-| `coa_port` | integer |  | `3799` |  |
+| `coa_port` | integer | yes |  |  |
 | `allow_older` | boolean |  | `false` |  |
 | `allow_older_confirmed_by` | uuid | yes |  | FK → admins(id), on delete set null |
 | `sends_message_authenticator` | boolean | yes |  |  |
@@ -1612,7 +1618,7 @@ Network devices: routers, access points and switches (RADIUS clients). The addre
 
 Indexes: `UNIQUE devices_address_idx btree (address) WHERE ((connection = 'udp') AND (deleted_at IS NULL))`; `UNIQUE devices_name_idx btree (tenant_id, lower(name)) WHERE (deleted_at IS NULL)`; `devices_site_idx btree (site_id)`; `devices_brand_idx btree (brand_key)`; `devices_admin_idx btree (allow_older_confirmed_by)`; `UNIQUE devices_radsec_idx btree (radsec_certificate_id) WHERE (radsec_certificate_id IS NOT NULL)`
 
-Checks: `CHECK ((((connection = 'udp') AND (address IS NOT NULL) AND (secret_enc IS NOT NULL)) OR ((connection = 'radsec') AND (radsec_certificate_id IS NOT NULL))))`; `CHECK ((connection = ANY (ARRAY['udp', 'radsec'])))`; `CHECK (((interim_seconds >= 60) AND (interim_seconds <= 3600)))`; `CHECK ((kind = ANY (ARRAY['router', 'access_point', 'controller', 'switch'])))`; `CHECK ((when_server_down = ANY (ARRAY['refuse', 'known_devices', 'everyone'])))`
+Checks: `CHECK ((((connection = 'udp') AND (address IS NOT NULL) AND (secret_enc IS NOT NULL)) OR ((connection = 'radsec') AND (radsec_certificate_id IS NOT NULL))))`; `CHECK (((coa_port >= 1) AND (coa_port <= 65535)))`; `CHECK ((connection = ANY (ARRAY['udp', 'radsec'])))`; `CHECK (((interim_seconds >= 60) AND (interim_seconds <= 3600)))`; `CHECK ((kind = ANY (ARRAY['router', 'access_point', 'controller', 'switch'])))`; `CHECK ((when_server_down = ANY (ARRAY['refuse', 'known_devices', 'everyone'])))`
 
 #### `app.unknown_devices`
 
@@ -1634,8 +1640,7 @@ Compiled from plan + brand definition whenever either changes, in the same trans
 |---|---|:-:|---|---|
 | `plan_id` | uuid |  |  | PK; FK → plans(id), on delete cascade |
 | `profile` | text |  |  | PK; FK → brand_profiles(key), on delete cascade |
-| `mode` | text |  |  | PK |
-| `packet` | text |  |  | PK |
+| `part` | text |  | `'normal'` | PK |
 | `position` | smallint |  |  | PK |
 | `attribute` | text |  |  |  |
 | `op` | text |  | `':='` |  |
@@ -1643,7 +1648,7 @@ Compiled from plan + brand definition whenever either changes, in the same trans
 
 Indexes: `plan_reply_items_profile_idx btree (profile)`
 
-Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow', 'page'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
+Checks: `CHECK ((part = ANY (ARRAY['normal', 'slow', 'page'])))`
 
 #### `app.network_reply_items`
 
@@ -1749,8 +1754,7 @@ erDiagram
   user_reply_items {
     uuid user_id PK,FK
     text profile PK,FK
-    text mode PK
-    text packet PK
+    text part PK
     smallint position PK
   }
   brand_profiles ||--o{ user_reply_items : "profile"
@@ -1994,8 +1998,7 @@ Same as plan_reply_items, only for users with personal limits.
 |---|---|:-:|---|---|
 | `user_id` | uuid |  |  | PK; FK → users(id), on delete cascade |
 | `profile` | text |  |  | PK; FK → brand_profiles(key), on delete cascade |
-| `mode` | text |  |  | PK |
-| `packet` | text |  |  | PK |
+| `part` | text |  | `'normal'` | PK |
 | `position` | smallint |  |  | PK |
 | `attribute` | text |  |  |  |
 | `op` | text |  | `':='` |  |
@@ -2003,11 +2006,11 @@ Same as plan_reply_items, only for users with personal limits.
 
 Indexes: `user_reply_items_profile_idx btree (profile)`
 
-Checks: `CHECK ((mode = ANY (ARRAY['normal', 'slow', 'page'])))`; `CHECK ((packet = ANY (ARRAY['accept', 'coa'])))`
+Checks: `CHECK ((part = ANY (ARRAY['normal', 'slow', 'page'])))`
 
 #### `app.allowance_adjustments`
 
-Add 1 GB more and Reset this month's usage. Usage history itself is never changed.
+Add 1 GB more, and Reset usage. Valid only for the period that starts at period_start (-infinity for a one-time allowance). A reset keeps what was used until then in amount and takes it off, so the history of usage stays true.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
@@ -2015,14 +2018,14 @@ Add 1 GB more and Reset this month's usage. Usage history itself is never change
 | `user_id` | uuid | yes |  | FK → users(id), on delete cascade |
 | `client_device_id` | uuid | yes |  | FK → client_devices(id), on delete cascade |
 | `kind` | text |  |  |  |
-| `amount` | bigint | yes |  |  |
+| `amount` | bigint |  |  |  |
 | `period_start` | timestamptz |  |  |  |
 | `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
 | `created_at` | timestamptz |  | `now()` |  |
 
 Indexes: `allowance_adjustments_user_idx btree (user_id, period_start)`; `allowance_adjustments_admin_idx btree (created_by)`; `allowance_adjustments_device_idx btree (client_device_id)`
 
-Checks: `CHECK ((num_nonnulls(user_id, client_device_id) = 1))`; `CHECK (((kind = 'reset_usage') = (amount IS NULL)))`; `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_usage'])))`
+Checks: `CHECK ((amount > 0))`; `CHECK ((num_nonnulls(user_id, client_device_id) = 1))`; `CHECK ((kind = ANY (ARRAY['extra_data', 'extra_time', 'reset_data', 'reset_time'])))`
 
 #### `app.device_groups`
 
@@ -2649,31 +2652,18 @@ Live and recent sessions: the standard FreeRADIUS table plus our ids, stamped at
 | `acctsessionid` | text |  |  |  |
 | `acctuniqueid` | text |  |  |  |
 | `username` | text | yes |  |  |
-| `realm` | text | yes |  |  |
 | `nasipaddress` | inet |  |  |  |
-| `nasportid` | text | yes |  |  |
 | `nasporttype` | text | yes |  |  |
 | `acctstarttime` | timestamptz | yes |  |  |
 | `acctupdatetime` | timestamptz | yes |  |  |
 | `acctstoptime` | timestamptz | yes |  |  |
-| `acctinterval` | bigint | yes |  |  |
 | `acctsessiontime` | bigint | yes |  |  |
-| `acctauthentic` | text | yes |  |  |
-| `connectinfo_start` | text | yes |  |  |
-| `connectinfo_stop` | text | yes |  |  |
 | `acctinputoctets` | bigint | yes |  |  |
 | `acctoutputoctets` | bigint | yes |  |  |
 | `calledstationid` | text | yes |  |  |
 | `callingstationid` | text | yes |  |  |
 | `acctterminatecause` | text | yes |  |  |
-| `servicetype` | text | yes |  |  |
-| `framedprotocol` | text | yes |  |  |
 | `framedipaddress` | inet | yes |  |  |
-| `framedipv6address` | inet | yes |  |  |
-| `framedipv6prefix` | inet | yes |  |  |
-| `framedinterfaceid` | text | yes |  |  |
-| `delegatedipv6prefix` | inet | yes |  |  |
-| `class` | text | yes |  |  |
 | `tenant_id` | uuid | yes |  |  |
 | `site_id` | uuid | yes |  |  |
 | `device_id` | uuid | yes |  |  |
@@ -2682,10 +2672,14 @@ Live and recent sessions: the standard FreeRADIUS table plus our ids, stamped at
 | `plan_id` | uuid | yes |  |  |
 | `speed_mode` | text |  | `'normal'` |  |
 | `closed_by` | text | yes |  |  |
+| `told_down_kbps` | integer | yes |  |  |
+| `told_up_kbps` | integer | yes |  |  |
 
 Unique: `(acctuniqueid)`
 
-Indexes: `radacct_active_idx btree (tenant_id, user_id) WHERE (acctstoptime IS NULL)`; `radacct_bulk_close btree (nasipaddress, acctstarttime) WHERE (acctstoptime IS NULL)`; `radacct_stale_idx btree (acctupdatetime) WHERE (acctstoptime IS NULL)`; `radacct_user_idx btree (user_id, acctstarttime DESC)`; `radacct_tenant_idx btree (tenant_id, acctstarttime DESC)`; `radacct_mac_idx btree (tenant_id, callingstationid, acctstarttime DESC)`; `radacct_class_idx btree (class)`
+Indexes: `radacct_active_idx btree (tenant_id, user_id) WHERE (acctstoptime IS NULL)`; `radacct_bulk_close btree (nasipaddress, acctstarttime) WHERE (acctstoptime IS NULL)`; `radacct_stale_idx btree (acctupdatetime) WHERE (acctstoptime IS NULL)`; `radacct_user_idx btree (user_id, acctstarttime DESC)`; `radacct_tenant_idx btree (tenant_id, acctstarttime DESC)`; `radacct_mac_idx btree (tenant_id, callingstationid, acctstarttime DESC)`
+
+Checks: `CHECK ((closed_by = ANY (ARRAY['router', 'restart', 'silence'])))`; `CHECK ((speed_mode = ANY (ARRAY['normal', 'slow', 'custom'])))`
 
 #### `radius.radacct_archive`
 
@@ -2697,31 +2691,18 @@ Older sessions in monthly partitions. Clean-up drops whole partitions.
 | `acctsessionid` | text |  |  |  |
 | `acctuniqueid` | text |  |  |  |
 | `username` | text | yes |  |  |
-| `realm` | text | yes |  |  |
 | `nasipaddress` | inet |  |  |  |
-| `nasportid` | text | yes |  |  |
 | `nasporttype` | text | yes |  |  |
 | `acctstarttime` | timestamptz |  |  | PK |
 | `acctupdatetime` | timestamptz | yes |  |  |
 | `acctstoptime` | timestamptz | yes |  |  |
-| `acctinterval` | bigint | yes |  |  |
 | `acctsessiontime` | bigint | yes |  |  |
-| `acctauthentic` | text | yes |  |  |
-| `connectinfo_start` | text | yes |  |  |
-| `connectinfo_stop` | text | yes |  |  |
 | `acctinputoctets` | bigint | yes |  |  |
 | `acctoutputoctets` | bigint | yes |  |  |
 | `calledstationid` | text | yes |  |  |
 | `callingstationid` | text | yes |  |  |
 | `acctterminatecause` | text | yes |  |  |
-| `servicetype` | text | yes |  |  |
-| `framedprotocol` | text | yes |  |  |
 | `framedipaddress` | inet | yes |  |  |
-| `framedipv6address` | inet | yes |  |  |
-| `framedipv6prefix` | inet | yes |  |  |
-| `framedinterfaceid` | text | yes |  |  |
-| `delegatedipv6prefix` | inet | yes |  |  |
-| `class` | text | yes |  |  |
 | `tenant_id` | uuid | yes |  |  |
 | `site_id` | uuid | yes |  |  |
 | `device_id` | uuid | yes |  |  |
@@ -2730,6 +2711,8 @@ Older sessions in monthly partitions. Clean-up drops whole partitions.
 | `plan_id` | uuid | yes |  |  |
 | `speed_mode` | text |  | `'normal'` |  |
 | `closed_by` | text | yes |  |  |
+| `told_down_kbps` | integer | yes |  |  |
+| `told_up_kbps` | integer | yes |  |  |
 
 Indexes: `radacct_archive_user_idx btree (user_id, acctstarttime DESC)`; `radacct_archive_tenant_idx btree (tenant_id, acctstarttime DESC)`; `radacct_archive_mac_idx btree (tenant_id, callingstationid, acctstarttime DESC)`
 
@@ -2756,7 +2739,7 @@ Checks: `CHECK ((subject_kind = ANY (ARRAY['user', 'device'])))`
 
 #### `radius.usage_daily`
 
-Daily totals for reports and long history, in the organization time zone. Built from usage_hourly. A plan_id of zeros = no plan (a device with no limits).
+Daily totals for reports and long history, in the organization time zone. Written together with usage_hourly. A plan_id of zeros = no plan.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
@@ -2766,6 +2749,7 @@ Daily totals for reports and long history, in the organization time zone. Built 
 | `site_id` | uuid |  |  | PK |
 | `plan_id` | uuid |  | `'00000000-0000-0000-0000-000000000000'` | PK |
 | `tenant_id` | uuid |  |  |  |
+| `user_id` | uuid |  |  |  |
 | `bytes_in` | bigint |  | `0` |  |
 | `bytes_out` | bigint |  | `0` |  |
 | `seconds` | bigint |  | `0` |  |
@@ -2846,16 +2830,18 @@ Indexes: `radippool_poolname_expire btree (pool_name, expiry_time)`; `radippool_
 
 #### `radius.device_commands`
 
-Disconnect and Change speed now requests, with the device's answer.
+Disconnect and Change speed now, with the answer of the router. cause = who or what wanted it.
 
 | Column | Type | Null | Default | Key |
 |---|---|:-:|---|---|
 | `id` | uuid |  | `uuidv7()` | PK |
 | `tenant_id` | uuid |  |  | FK → tenants(id), on delete cascade |
 | `device_id` | uuid |  |  | FK → devices(id), on delete cascade |
-| `radacctid` | bigint | yes |  |  |
+| `radacctid` | bigint |  |  |  |
 | `kind` | text |  |  |  |
 | `cause` | text |  |  |  |
+| `down_kbps` | integer | yes |  |  |
+| `up_kbps` | integer | yes |  |  |
 | `requested_by` | uuid | yes |  | FK → admins(id), on delete set null |
 | `status` | text |  | `'pending'` |  |
 | `error_cause` | text | yes |  |  |
@@ -2865,7 +2851,7 @@ Disconnect and Change speed now requests, with the device's answer.
 
 Indexes: `device_commands_pending_idx btree (created_at) WHERE (status = 'pending')`; `device_commands_tenant_idx btree (tenant_id, created_at DESC)`; `device_commands_device_idx btree (device_id)`; `device_commands_admin_idx btree (requested_by)`
 
-Checks: `CHECK ((kind = ANY (ARRAY['disconnect', 'change_speed'])))`; `CHECK ((status = ANY (ARRAY['pending', 'accepted', 'refused', 'no_answer', 'not_supported'])))`
+Checks: `CHECK ((kind = ANY (ARRAY['disconnect', 'change_speed'])))`; `CHECK ((status = ANY (ARRAY['pending', 'sending', 'done', 'refused', 'no_answer', 'failed', 'not_supported', 'over'])))`
 
 #### `radius.connection_records`
 
@@ -2987,6 +2973,8 @@ Message texts the admin has edited. If there is no row, the built-in text is use
 
 Unique: `(tenant_id, event, channel, language)`
 
+Checks: `CHECK ((channel = ANY (ARRAY['email', 'sms'])))`; `CHECK ((language = ANY (ARRAY['en', 'ar'])))`
+
 #### `app.messages`
 
 Log of sent messages, without their content. dedupe_key stops the 80% notice from being sent twice in one period.
@@ -3101,11 +3089,13 @@ Reports sent by email, for example every Monday.
 | `recipients` | text[] |  |  |  |
 | `enabled` | boolean |  | `true` |  |
 | `next_run_at` | timestamptz |  |  |  |
+| `last_sent_at` | timestamptz | yes |  |  |
 | `created_by` | uuid | yes |  | FK → admins(id), on delete set null |
+| `created_at` | timestamptz |  | `now()` |  |
 
 Indexes: `scheduled_reports_due_idx btree (next_run_at) WHERE enabled`; `scheduled_reports_tenant_idx btree (tenant_id)`; `scheduled_reports_admin_idx btree (created_by)`
 
-Checks: `CHECK ((format = ANY (ARRAY['csv', 'xlsx', 'pdf'])))`; `CHECK ((frequency = ANY (ARRAY['daily', 'weekly', 'monthly'])))`
+Checks: `CHECK ((format = ANY (ARRAY['csv', 'xlsx', 'pdf'])))`; `CHECK ((frequency = ANY (ARRAY['daily', 'weekly', 'monthly'])))`; `CHECK ((language = ANY (ARRAY['en', 'ar'])))`; `CHECK (((cardinality(recipients) >= 1) AND (cardinality(recipients) <= 20)))`
 
 #### `app.bulk_operations`
 
@@ -3414,13 +3404,13 @@ A daily job reads the signed release feed of the project and compares installed 
 | Send device commands | At once (`NOTIFY`), with 3 tries |
 | Close stale sessions; turn unfinished EAP logins into reasons | Every minute |
 | Allowed hours ended, account expired: disconnect | Every minute |
-| Allowance reset: restore normal speed | Every hour, at the full hour |
+| Allowance reset: restore normal speed | Every minute |
 | 80%, 100% and expiry messages | Every 5 minutes |
 | Health checks and alerts | Every minute |
 | People who are leaving: do what was planned | Every 5 minutes, and at once when a directory disables someone |
 | Devices not seen for 90 days: list, message, optional pause | Weekly |
 | Directory sync | Per directory, default hourly |
-| Daily totals; archive; new partitions; clean-up by retention | Nightly |
+| Archive; new partitions; clean-up by retention | Nightly |
 | Backup; restore check of the newest backup | Daily / weekly |
 | Certificate reminders, CRL, web certificate; security feed | Daily |
 | Scheduled reports; webhooks; purge of deleted rows | When due |
@@ -3433,7 +3423,7 @@ Provider plug-ins (`send(message) → result`): SMTP; SMS through Twilio, Unifon
 
 ### 8.3 Reports
 
-Usage by user, plan, site and day; busiest hours; failed logins; sales. Chart plus table. CSV, Excel (openpyxl) and PDF (WeasyPrint, with correct Arabic shaping).
+Usage by user, plan, site and day; busiest hours; failed logins; sales. Chart plus table. CSV, Excel (openpyxl) and PDF (`fpdf2`, with correct Arabic shaping).
 
 ### 8.4 Backup, restore and updates
 
@@ -3557,13 +3547,13 @@ If printers have their own network, laptops may not find them by themselves. Thi
 
 | Target | Design |
 |---|---|
-| Pages under 2 seconds with 10,000 users | Cursor pagination, trigram search, totals from `usage_daily`, split bundles, dashboard numbers cached for 10 seconds |
+| Pages under 2 seconds with 10,000 users | Cursor pagination, trigram search, totals from `usage_daily`, split bundles. Measured every week |
 | Hundreds of logins per second on 2–4 CPUs | One or two database calls per login on indexed keys, compiled reply items, connection pool |
 | PBKDF2 cost | Checking a slow hash costs CPU on every PAP login. Phase 2 measures it and sets the number of rounds so that the target holds; a memory-only cache in FreeRADIUS covers repeated logins |
 | 10,000 users online at 5-minute reports | About 35 writes per second |
 | Growth | Monthly partitions, daily totals, retention |
 
-The load test in Phase 7 uses 10,000 users, 300 logins and 100 usage reports per second for 15 minutes; 95% of logins must take under 100 ms (PAP) and none may fail. A shorter version runs weekly from Phase 3.
+The load test in Phase 7 uses 10,000 users, 300 logins and 100 usage reports per second for 15 minutes; 95% of logins must take under 100 ms (PAP) and none may fail. A shorter version runs weekly from Phase 3 ([load.yml](../.github/workflows/load.yml)). Measured in Phase 3 on 4 processor cores that also made the requests: at 300 logins and 100 reports per second for 20 seconds, 95% of logins took under 5 ms, and none failed.
 
 ---
 

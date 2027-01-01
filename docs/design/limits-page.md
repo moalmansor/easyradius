@@ -1,8 +1,8 @@
 # Text of the page "What this system can and can't do"
 
-Built in Phase 2 at `/help/limits`, and checked again in Phase 7. A native speaker approved the Arabic on 1 January 2027. The texts live in the section `can` of [en](../../frontend/src/locales/en/ui.json) and [ar](../../frontend/src/locales/ar/ui.json); this is a copy for reading.
+Built in Phase 2 at `/help/limits`, and checked again in Phase 7. A native speaker approved the Arabic of Phase 2 on 1 January 2027; the sentences of Phase 3 (data allowances, open connections) still need that review. The texts live in the section `can` of [en](../../frontend/src/locales/en/ui.json) and [ar](../../frontend/src/locales/ar/ui.json); this is a copy for reading.
 
-Sentences about data allowances, network numbers, our guides for the router, API keys and the sales page return in the phase that builds them (3, 5a and 5b).
+Sentences about network numbers, our guides for the router, API keys and the sales page return in the phase that builds them (5a and 5b).
 
 ## English
 
@@ -12,7 +12,8 @@ An honest list, so that you don't wait for something that another box has to do.
 
 - **Decides who may connect,** how fast, at which hours and with how many devices.
 - **Tells your router** what each person may have. The router then does it.
-- **Records** who signed in, when, and why a sign-in was refused.
+- **Records** who signed in, when, for how long and how much data they used, and why a sign-in was refused.
+- **Watches allowances.** When the data or the time is used up, it tells your router to slow down or to disconnect.
 
 **What your router must do**
 
@@ -32,9 +33,10 @@ An honest list, so that you don't wait for something that another box has to do.
 
 **Good to know**
 
-- **A change works from the next sign-in on.** Who is connected now keeps the old speed until then.
+- **A change reaches open connections within about a minute.** This needs a router that takes commands from here. With other routers it works from the next sign-in on.
 - **Company laptops with Windows 11** should sign in with a certificate. Google Workspace accounts need another login method. Both come with a later update.
 - **If this server is off,** your router decides what happens to new sign-ins. Each router's page shows “If this server can't be reached”.
+- **Somebody can use a little more than the allowance.** Most routers report the used data only every few minutes. We notice the limit with the next report.
 
 ## العربية
 
@@ -44,7 +46,8 @@ An honest list, so that you don't wait for something that another box has to do.
 
 - **يقرر من يمكنه الاتصال،** وبأي سرعة، وفي أي ساعات، وبكم جهاز.
 - **يخبر الراوتر** بما يحق لكل شخص، ثم ينفذه الراوتر.
-- **يسجل** من دخل ومتى، ولماذا رُفض الدخول.
+- **يسجل** من دخل ومتى، ومدة الاتصال وكمية البيانات، ولماذا رُفض الدخول.
+- **يراقب الرصيد.** عندما تنفد البيانات أو المدة، يطلب من الراوتر إبطاء السرعة أو قطع الاتصال.
 
 **ما الذي يجب أن يفعله الراوتر**
 
@@ -64,6 +67,7 @@ An honest list, so that you don't wait for something that another box has to do.
 
 **معلومات مفيدة**
 
-- **يسري التغيير بدءًا من الدخول التالي.** من هو متصل الآن يحتفظ بالسرعة القديمة حتى ذلك الحين.
+- **يصل التغيير إلى الاتصالات المفتوحة خلال دقيقة تقريبًا.** يحتاج ذلك إلى راوتر يقبل الأوامر من هنا. ومع الراوترات الأخرى يسري التغيير من الدخول التالي.
 - **حواسيب الشركة العاملة بنظام Windows 11** يُفضّل أن تدخل بشهادة. وتحتاج حسابات Google Workspace إلى طريقة دخول أخرى. سيأتي كلاهما مع تحديث لاحق.
 - **إذا كان هذا الخادم متوقفًا،** فالراوتر هو الذي يقرر مصير عمليات الدخول الجديدة. راجع «إذا تعذّر الوصول إلى هذا الخادم» في صفحة كل راوتر.
+- **قد يستخدم الشخص أكثر من رصيده بقليل.** ترسل معظم الراوترات كمية البيانات كل بضع دقائق فقط، فنلاحظ الوصول إلى الحد مع التقرير التالي.

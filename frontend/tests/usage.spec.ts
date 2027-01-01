@@ -122,7 +122,9 @@ test("an allowance: plan, use, more data, live list, history, reports, home", as
   await press(page, t.reports.byEmail);
   await good("report-by-email");
   await box.getByRole("button", { name: t.common.save, exact: true }).click();
-  await expect(box.getByRole("link", { name: t.reports.setUpEmail })).toBeVisible();
+  // Another test sets up the email at the same time. Without it we are sent there; with it the report is in the list.
+  const listed = page.getByText(`${info.project.name}@example.com`);
+  await expect(box.getByRole("link", { name: t.reports.setUpEmail }).or(listed).first()).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByText(t.home.top)).toBeVisible();

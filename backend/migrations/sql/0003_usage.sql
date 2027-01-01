@@ -78,7 +78,10 @@ ALTER TABLE radacct
   ADD COLUMN client_device_id uuid,
   ADD COLUMN plan_id uuid,
   ADD COLUMN speed_mode text NOT NULL DEFAULT 'normal' CHECK (speed_mode IN ('normal','slow','custom')),
-  ADD COLUMN closed_by text CHECK (closed_by IN ('router','restart','silence'));
+  ADD COLUMN closed_by text CHECK (closed_by IN ('router','restart','silence')),
+  ADD COLUMN told_down_kbps integer,
+  ADD COLUMN told_up_kbps integer;
+COMMENT ON COLUMN radacct.told_down_kbps IS 'The speed that the router was told last. If the plan or the person now has another one, the router is told again. NULL = no limit.';
 CREATE INDEX radacct_stale_idx ON radacct (acctupdatetime) WHERE acctstoptime IS NULL;
 CREATE INDEX radacct_tenant_idx ON radacct (tenant_id, acctstarttime DESC);
 CREATE INDEX radacct_stopped_idx ON radacct (acctstoptime) WHERE acctstoptime IS NOT NULL;

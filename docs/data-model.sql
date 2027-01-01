@@ -1164,7 +1164,9 @@ CREATE TABLE radius.radacct (
   client_device_id uuid,
   plan_id uuid,
   speed_mode text NOT NULL DEFAULT 'normal' CHECK (speed_mode IN ('normal','slow','custom')),
-  closed_by text CHECK (closed_by IN ('router','restart','silence'))
+  closed_by text CHECK (closed_by IN ('router','restart','silence')),
+  told_down_kbps integer,
+  told_up_kbps integer
 );
 CREATE INDEX radacct_active_idx ON radius.radacct (tenant_id, user_id) WHERE acctstoptime IS NULL;
 CREATE INDEX radacct_bulk_close ON radius.radacct (nasipaddress, acctstarttime) WHERE acctstoptime IS NULL;

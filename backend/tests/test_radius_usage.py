@@ -248,6 +248,43 @@ def test_data_used_up_slows_down(world: World, router: Router) -> None:  # noqa:
     assert rows("SELECT DISTINCT error_cause FROM radius.device_commands") == [("Session-Context-Not-Found",)]
 
 
+def test_a_new_speed_reaches_open_connections(world: World, router: Router) -> None:  # noqa: F811
+    from easyradius.core import access
+    from easyradius.core.db import system_session
+    from easyradius.core.models import Plan
+
+    plan = world.new_plan("Staff 2", down_kbps=9000, up_kbps=3000)
+    with system_session() as db:
+        access.load_brands(db)
+        access.write_plan_answers(db, db.get_one(Plan, plan))
+    sara = world.person("sara", "pw-of-sara", plan_id=plan)
+    start(world)
+
+    def heard() -> list[bytes]:
+        world.run("SELECT radius.check_connections()")
+        before = len(router.heard)
+        work(world)
+        return [v[6:] for _code, _said, vendor in router.heard[before:] for v in vendor]
+
+    assert heard() == []  # nothing has changed
+    world.run("UPDATE app.plans SET down_kbps = 5000 WHERE id = :p", p=plan)
+    assert heard() == [b"3000k/5000k"]
+    assert heard() == []  # only once
+    world.run("UPDATE app.plans SET down_kbps = 6000 WHERE id = :p", p=plan)
+    assert heard() == [b"3000k/6000k"]  # a second change does not wait
+    world.run("INSERT INTO app.user_overrides (user_id, up_kbps) VALUES (:u, 1000)", u=sara)
+    assert heard() == [b"1000k/6000k"]
+    world.run("UPDATE app.user_overrides SET unlimited = '{speed}'")
+    assert len(heard()) == 1
+    # A router that refuses keeps the connection, and is not asked again and again.
+    router.mood = "refuse"
+    world.run("DELETE FROM app.user_overrides")
+    assert heard() == [b"3000k/6000k"]
+    force("DELETE FROM radius.device_commands")
+    assert heard() == []
+    assert rows("SELECT speed_mode, acctstoptime, told_down_kbps FROM radius.radacct") == [("normal", None, 6000)]
+
+
 def test_a_router_that_says_nothing(world: World, router: Router) -> None:  # noqa: F811
     sara = world.person("sara", "pw-of-sara")
     start(world)

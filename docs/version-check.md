@@ -83,7 +83,15 @@ Repeated for Phase 2 on 1 January 2027:
 - **Removing a router while FreeRADIUS runs works** within 5 seconds, like adding and changing it.
 - **Protected requests** (`Message-Authenticator`) need newer software on some routers: pfSense Plus 26.03, OPNsense 25.1.5, RouterOS 7.15. The guides say so.
 
+Repeated for Phase 3 on 1 January 2027:
+
+- **FreeRADIUS 3.2.11, PostgreSQL 18.7 and Caddy 2.11.9** are still the newest releases of the lines that we use.
+- **No new packages.** Reports use `fpdf2` and `openpyxl`, which are there since Phase 2. `npm audit` names no known problem, and `pip-audit` only Pillow (see Phase 2).
+- **Commands to routers** (RFC 5176) are sent with `radclient` of FreeRADIUS 3.2.11 and were checked against a small program that plays the router. Real routers are tried in the pilot.
+
 ## 5 Sources
+
+- Phase 3: [FreeRADIUS security page](https://www.freeradius.org/security/), [FreeRADIUS releases](https://github.com/FreeRADIUS/freeradius-server/releases). The sources of each brand are in its file under [brands](../brands)
 
 - Phase 2: [pfSense, protected requests](https://redmine.pfsense.org/issues/15952), [OPNsense, protected requests](https://forum.opnsense.org/index.php?topic=46773.0) and [its login code](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/library/OPNsense/Auth/Radius.php). The sources of each brand are in its file under [brands](../brands), in the part `evidence`
 
