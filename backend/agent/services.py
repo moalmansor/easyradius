@@ -31,7 +31,8 @@ class Systemd:
         return run("systemctl", "restart", RADIUS).returncode == 0
 
     def reload_proxy(self) -> bool:
-        return run("systemctl", "reload-or-restart", "caddy").returncode == 0
+        # A Caddy that still runs with other settings (right after its installation) can only be restarted.
+        return any(run("systemctl", how, "caddy").returncode == 0 for how in ("reload-or-restart", "restart"))
 
     def status(self) -> dict[str, str]:
         return {name: run("systemctl", "is-active", name).stdout.strip() or "unknown" for name in SERVICES}

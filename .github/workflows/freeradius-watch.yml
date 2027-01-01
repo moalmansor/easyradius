@@ -1,0 +1,30 @@
+# Opens an issue when the makers of FreeRADIUS publish a new 3.2 version. It can contain security fixes.
+name: New FreeRADIUS version
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . packaging/freeradius/version.env
+          newest=$(git ls-remote --tags https://github.com/FreeRADIUS/freeradius-server.git 'release_3_2_*' |
+            sed -nE 's#.*refs/tags/release_3_2_([0-9]+)$#3.2.\1#p' | sort -V | tail -n 1)
+          echo "used: $FREERADIUS_VERSION, newest: $newest"
+          [ -n "$newest" ]
+          if [ "$newest" = "$FREERADIUS_VERSION" ]; then exit 0; fi
+          title="FreeRADIUS $newest is available"
+          known=$(gh issue list --state all --search "in:title \"$title\"" --json title -q '.[].title' | grep -cxF "$title" || true)
+          if [ "$known" = 0 ]; then
+            gh issue create --title "$title" --body "We build and test with $FREERADIUS_VERSION. Please read the [release notes](https://github.com/FreeRADIUS/freeradius-server/blob/v3.2.x/doc/ChangeLog) and the [security page](https://www.freeradius.org/security/), then change \`packaging/freeradius/version.env\`."
+          fi
