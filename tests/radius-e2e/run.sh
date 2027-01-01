@@ -15,7 +15,7 @@ docker)
 	;;
 server)
 	inside() { "$@"; }
-	beside() { "$@"; }
+	beside() { command "$@"; } # "command": not the function radclient below
 	database() { systemctl "$1" postgresql; }
 	service_log() { journalctl --no-pager --since -30s -u freeradius -u 'easyradius-*' && grep Udp: /proc/net/snmp && cat /proc/loadavg; }
 	host=127.0.0.1

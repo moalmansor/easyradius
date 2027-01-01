@@ -5,6 +5,7 @@ import { useMay } from "../app/me";
 import { Button, Card, ErrorBox, LINKS, Ltr, Notice, State } from "../components/basics";
 import {
   CheckField,
+  LanguageOptions,
   NoteField,
   NumberField,
   PasswordField,
@@ -16,6 +17,9 @@ import { Loaded, Table, useGet } from "../components/lists";
 import { useChange } from "../components/overlays";
 import { api } from "../lib/api";
 import { useFormat, useMany } from "../lib/format";
+
+// Names of companies, the same in every language.
+const PROVIDERS = { twilio: "Twilio", unifonic: "Unifonic", vonage: "Vonage" } as const;
 
 interface Switches {
   usage_email: boolean;
@@ -127,8 +131,7 @@ function SwitchesForm({ start }: { start: Switches }) {
           value={data.language}
           onChange={(e) => setData({ ...data, language: e.target.value })}
         >
-          <option value="en">English</option>
-          <option value="ar">العربية</option>
+          <LanguageOptions />
         </SelectField>
       </Form>
     </Card>
@@ -161,8 +164,7 @@ function Texts() {
           <option value="sms">SMS</option>
         </SelectField>
         <SelectField label={t("common.language")} help="message_text_language" {...pick("language")}>
-          <option value="en">English</option>
-          <option value="ar">العربية</option>
+          <LanguageOptions />
         </SelectField>
       </div>
       <Loaded query={list}>
@@ -412,9 +414,11 @@ function SmsForm({ start }: { start: SmsInfo }) {
         ]}
       >
         <SelectField label={t("sms.provider")} help="sms_provider" {...field("provider")}>
-          <option value="twilio">Twilio</option>
-          <option value="unifonic">Unifonic</option>
-          <option value="vonage">Vonage</option>
+          {Object.entries(PROVIDERS).map(([key, name]) => (
+            <option key={key} value={key}>
+              {name}
+            </option>
+          ))}
           <option value="other">{t("sms.other")}</option>
         </SelectField>
         {own && (

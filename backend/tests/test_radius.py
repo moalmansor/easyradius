@@ -101,6 +101,9 @@ def radius(server: Path) -> Iterator[str]:
     finally:
         if path := os.environ.get("ER_RADIUS_DEBUG"):
             Path(path).write_text(log_of(name))
+        # FreeRADIUS's files belong to its own user, so only the container can delete them.
+        empty = ["docker", "exec", "-u", "0", name, "find", "/var/log/freeradius/radacct", "-mindepth", "1", "-delete"]
+        subprocess.run(empty, check=False, capture_output=True)
         subprocess.run(["docker", "rm", "-f", name], check=True, capture_output=True)
 
 

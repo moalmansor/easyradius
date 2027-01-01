@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { useMay, useMe } from "../app/me";
 import { Button, Card, Empty, LINKS, Ltr, PageHeader, State } from "../components/basics";
 import { BarChart } from "../components/chart";
-import { CheckField, NoteField, SelectField, TextField } from "../components/fields";
+import { CheckField, LanguageOptions, NoteField, SelectField, TextField } from "../components/fields";
 import { Form } from "../components/form";
 import { type Column, Loaded, Table, useGet } from "../components/lists";
 import { Modal, useChange, useHelpers } from "../components/overlays";
@@ -503,8 +503,7 @@ function ScheduleForm({ start, id, done }: { start: Schedule; id?: string; done:
           value={data.language}
           {...pick("language")}
         >
-          <option value="en">English</option>
-          <option value="ar">العربية</option>
+          <LanguageOptions />
         </SelectField>
       </div>
       <NoteField
