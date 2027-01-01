@@ -93,7 +93,40 @@ export async function check(page: Page, language: Language, name: string) {
   const folder = process.env.ER_SCREENSHOTS;
   if (!folder) return;
   await page.evaluate(() => window.scrollTo(0, 0));
+  // The pictures are published, so they show examples in place of passwords and codes.
+  const real = await page.evaluateHandle(() => {
+    const example = (text: string) =>
+      text
+        .replace(/\b[a-z2-9]{24}\b/g, "example-router-password")
+        .replace(/\b[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\b/g, "abcd-efgh-2345")
+        .replace(/\b[A-Z2-9]{4}-[A-Z2-9]{4}\b/g, "ABCD-2345");
+    const back: (() => void)[] = [];
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const node = words.currentNode as Text;
+      const before = node.data;
+      if (example(before) === before) continue;
+      node.data = example(before);
+      back.push(() => {
+        node.data = before;
+      });
+    }
+    for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      "input, textarea",
+    )) {
+      const before = field.value;
+      if (field.type === "file" || example(before) === before) continue;
+      field.value = example(before);
+      back.push(() => {
+        field.value = before;
+      });
+    }
+    return back;
+  });
   await page.screenshot({ path: `${folder}/${name}.png`, fullPage: !name.includes("phone") });
+  await real.evaluate((back) => {
+    for (const undo of back) undo();
+  });
 }
 
 export { expect };

@@ -6,21 +6,9 @@ Last update: 1 January 2027
 
 **Phase 1 is complete and merged** ([pull request](https://github.com/moalmansor/easyradius/pull/129), 1 January 2027).
 
-**Phase 2 is in progress** on the branch `phase-2-core`, [milestone 2](https://github.com/moalmansor/easyradius/milestone/3). Resume with the first open point of the list "Phase 2, step by step" below.
+**Phase 2 is finished** on the branch `phase-2-core`, [milestone 2](https://github.com/moalmansor/easyradius/milestone/3), and waits for the owner in [the pull request](https://github.com/moalmansor/easyradius/pull/135). Nothing of it is open. After the merge, start Phase 3 on the branch `phase-3-sessions` with the version and security check.
 
 Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret `RELEASE_SIGNING_KEY`, which only the owner can create ([how](development.md#publishing-a-version)).
-
-## Phase 2, step by step
-
-- [ ] Version and security check repeated
-- [ ] Database, login functions and FreeRADIUS configuration
-- [ ] Brands with guides in both languages
-- [ ] Routers, unknown routers, check
-- [ ] Plans, users, personal limits, vouchers, import, bulk work, undo, yearly change
-- [ ] Test a login, search, setup wizard, Getting started
-- [ ] Pages in both languages, help pages
-- [ ] Tests: API, login end-to-end, browsers
-- [ ] Checklist, guides, screenshots, pull request
 
 ## Phases
 
@@ -28,7 +16,7 @@ Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret
 |---|---|---|
 | 0 Architecture, data model and design | `phase-0-architecture` | Complete, merged on 31 December 2026 |
 | 1 Foundation and one-click installer | `phase-1-foundation` | Complete, [merged](https://github.com/moalmansor/easyradius/pull/129) on 1 January 2027 |
-| 2 Setup wizard and core management | `phase-2-core` | In progress |
+| 2 Setup wizard and core management | `phase-2-core` | Finished, waiting for the owner |
 | 3 Sessions, allowances and dashboard | `phase-3-sessions` | Not started |
 | 3.5 Pilot | `phase-3.5-pilot` | Not started |
 | 4 Secure Wi-Fi and directories | `phase-4-secure-wifi` | Not started |
@@ -36,6 +24,20 @@ Still open from Phase 1: version 0.1.0 is not published yet. It needs the secret
 | 5b Devices and networks | `phase-5b-devices` | Not started, after 5a |
 | 6 Operations | `phase-6-operations` | Not started |
 | 7 Hardening and release | `phase-7-hardening` | Not started |
+
+## Finished in Phase 2
+
+- Setup wizard with all steps of the specification, with a self-test at the end, and "Getting started" on the home page
+- [Seventeen brands](../brands/README.md) as files, each with a guide in both languages; a new brand needs no change of the program
+- Routers: add, check, older method, unknown routers, what happens if this server is off
+- Plans with templates, speed, hours, devices at once and validity; personal limits
+- Users: one by one, from Excel or CSV, many at once, yearly change, Undo
+- Guest vouchers with printed cards, also one code for several people
+- "Test a login", search, and the page [What this system can and can't do](design/limits-page.md)
+- Login rules in the database; logins to a router's own admin page are refused
+- [ADR 0025](decisions/0025-phase-2-details.md): what changed compared with the plan
+
+All 105 checklist lines of Phase 2 are verified by a test. No real router took part; that is the pilot.
 
 ## Finished in Phase 1
 
@@ -53,7 +55,7 @@ Of the 105 checklist lines of Phase 1, 95 are verified by a test. Ten are done b
 ## Finished in Phase 0
 
 - [Version and security check](version-check.md) with 14 findings about the specification
-- [Architecture](architecture.md) with the complete data model (88 tables, also as [SQL](data-model.sql)), brand definition format, API outline and test strategy
+- [Architecture](architecture.md) with the complete data model (89 tables, also as [SQL](data-model.sql)), brand definition format, API outline and test strategy
 - [Design](design): [glossary](design/glossary.md), [design system](design/design-system.md), [page map](design/page-map.md) and [33 layouts](design/layouts/README.md) in English and Arabic
 - [22 decision records](decisions)
 - [Requirements checklist](requirements-checklist.md) (515 lines), 10 milestones and 116 requirement issues
@@ -89,8 +91,8 @@ Accepted by merging Phase 0. Details are in [ADR 0011](decisions/0011-specificat
 
 ## Needed from the owner later
 
-- After Phase 1: the release signing key as a GitHub secret ([how](development.md#publishing-a-version)). Without it no release can be published.
+- Now: the release signing key as a GitHub secret ([how](development.md#publishing-a-version)). Without it no release can be published.
 - For online payment after 1.0.0: merchant contracts and test access for ZainCash, FastPay and Qi Card.
 - The repository is private. `curl … install.sh | sudo bash` and the release downloads work for others only when it is public (before the pilot).
-- A native Arabic speaker should review the glossary (before Phase 2 ends).
+- A native Arabic speaker should review the glossary (was planned before Phase 2 ends; still open).
 - One real router and a few phones and laptops for the pilot (Phase 3.5).

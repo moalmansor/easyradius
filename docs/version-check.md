@@ -63,10 +63,9 @@ The specification itself is not changed. Each item has a decision, collected in 
 | Current Samba version and advisories | Only news pages found; Samba is needed only for domain join | Phase 4 version check |
 | Whether Apple's 825-day limit applies to Wi-Fi certificates (F9) | Needs a real iPhone | Phase 4 |
 | How real routers react to each attribute (F12) | Needs the devices | Pilot, and each brand as devices become available |
-| Which login kind (`Service-Type`) each brand sends for its own admin page, hotspot and VPN | Needs the devices; the rule itself was tried with FreeRADIUS 3.2.11 | Phase 2 and pilot |
+| Which login kind (`Service-Type`) each brand sends for its own admin page, hotspot and VPN | Written in each brand file from the makers' documents; needs the devices to be sure | Pilot, and each brand as devices become available |
 | Voice network answers on switches, page for ended plans, fixed addresses | Needs the devices; only Cisco and Aruba AOS-S information was found | Phase 5b |
 | Personal Wi-Fi passwords and internet blocking on real access points | Needs the devices. Vendor pages were read through search only; several are missing or disagree ([architecture 4.4](architecture.md#44-personal-wi-fi-password-and-blocking-internet)) | Phase 5b, each brand as devices become available |
-| Removing a device from FreeRADIUS while it runs | Adding and changing were tested on 3.2.11, removing was not | Phase 2 tests |
 
 Checked and in order: FreeRADIUS 3.2.11 packages contain all five modules the specification names; PostgreSQL 18.7 exists for all four systems on x86-64 and ARM64; Caddy 2.11.9 on both; the official FreeRADIUS Docker image on x86-64 only (corrected in Phase 1).
 
@@ -76,7 +75,16 @@ Settled in Phase 1:
 - **Caddy 2.11.9 is built with Go 1.27.3**, which has four known problems that can make a program slow (GO-2026-7037, -7038, -7051, -7052, fixed in Go 1.27.5). Two of its libraries have known problems, too (GO-2026-6860 and -7051 in `golang.org/x/net`, GHSA-fpmh-frq8-7rj8 in `klauspost/compress`). Judging by the advisories and our settings, none can be reached through our set-up; the reasons are in [grype.yaml](../packaging/grype.yaml). The next Caddy should bring the newer Go.
 - **Support** for Ubuntu 24.04 ends in May 2029 and for 26.04 in May 2031.
 
+Repeated for Phase 2 on 1 January 2027:
+
+- **FreeRADIUS 3.2.11, PostgreSQL 18.7 and Caddy 2.11.9** are still the newest releases of the lines that we use, and the FreeRADIUS security page names nothing newer. PostgreSQL 19 and Ubuntu 26.04 as the base of the Docker images are offered by Dependabot and are decided separately.
+- **New Python packages:** `fpdf2` (voucher cards), `uharfbuzz` (joins Arabic letters), `segno` (QR codes), `openpyxl` and `defusedxml` (Excel files), `pillow` (organization logo), `pyyaml` (brand files). Every run of the checks looks for known problems (`pip-audit`, `npm audit`, Grype) and for licenses that don't fit.
+- **Removing a router while FreeRADIUS runs works** within 5 seconds, like adding and changing it.
+- **Protected requests** (`Message-Authenticator`) need newer software on some routers: pfSense Plus 26.03, OPNsense 25.1.5, RouterOS 7.15. The guides say so.
+
 ## 5 Sources
+
+- Phase 2: [pfSense, protected requests](https://redmine.pfsense.org/issues/15952), [OPNsense, protected requests](https://forum.opnsense.org/index.php?topic=46773.0) and [its login code](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/library/OPNsense/Auth/Radius.php). The sources of each brand are in its file under [brands](../brands), in the part `evidence`
 
 - Phase 1: [Caddy problem at Debian](https://security-tracker.debian.org/tracker/CVE-2026-77281) and [at GitLab](https://advisories.gitlab.com/golang/github.com/caddyserver/caddy/v2/CVE-2026-77281/), [Ubuntu release cycle](https://ubuntu.com/about/release-cycle)
 - Personal Wi-Fi passwords: [Omada](https://support.omadanetworks.com/document/13178/), [Meraki](https://documentation.meraki.com/MR/Encryption_and_Authentication/IPSK_with_RADIUS_Authentication), [Cisco](https://www.cisco.com/c/en/us/support/docs/wireless/catalyst-9800-series-wireless-controllers/216130-configure-catalyst-9800-wlc-ipsk-with-ci.html), [Fortinet](https://docs.fortinet.com/document/fortigate/7.0.0/new-features/139640/wireless-client-mac-authentication-and-mpsk-returned-through-radius-7-0-2) and [with WPA3](https://docs.fortinet.com/document/fortigate/7.4.0/new-features/488019/support-radius-mac-authentication-for-mpsk-on-wpa3-sae-ssid-7-4-5), [Aruba](https://arubanetworking.hpe.com/techdocs/central/2.5.8/content/nms/access-points/cfg/security/wpa2_mpsk.htm), [Aruba Instant On answer](https://community.instant-on.hpe.com/discussion/allow-for-mpsk?hlmlt=VT), [Ruckus](https://docs.ruckuswireless.com/smartzone/5.1/sz100-vsze-administrator-guide/GUID-AE5C6FB9-1FD3-45E5-887B-E5AB37E0CFD8.html), [MikroTik, older driver](https://wiki.mikrotik.com/Manual:Interface/Wireless) and [newer driver](https://manual.mikrotik.com/docs/wireless/wifi/configuring-ppsk), [UniFi](https://help.ui.com/hc/en-us/articles/29887064407319-Using-PPSK-RADIUS-for-Multiple-VLANs-On-an-SSID-in-UniFi-Network) and [community project](https://github.com/MisterErwin/UniFiPPSK), [OpenWrt](https://git.openwrt.org/98d91e4d5ee1bdc13764b14eb6d2784dfb2cac3c), [Huawei](https://support.huawei.com/enterprise/en/doc/EDOC1100064351/a76e396e/ppsk-user), [Ruijie](https://cloud-japan.ruijienetworks.com/wiki2/article/54), [Cambium](https://community.cambiumnetworks.com/t/cnpilot-e-series-system-release-4-2-2-is-available/82281)

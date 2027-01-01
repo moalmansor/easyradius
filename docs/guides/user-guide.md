@@ -27,7 +27,7 @@ Did it stop? It says why and what to do. Then run the same command again: it con
 
 ## The setup
 
-After your account, ten small steps lead you through the rest: language, account, organization, users, how people connect, router, first plan, a test, and a summary. Steps that can wait have a skip button. You can close the page at any time; **Home** continues where you stopped. You can also start the setup again under **Settings**.
+After your account, a few small steps lead you through the rest: language, account, organization, users, how people connect, router, first plan, a test, and a summary. Steps that can wait have a skip button. You can close the page at any time; **Home** continues where you stopped. You can also start the setup again under **Settings**.
 
 ## Connect a router or access point
 
@@ -47,7 +47,7 @@ A plan says how fast people are, at which hours they may connect, on how many de
 ## Users
 
 - **Add one person** under **Users**. The password is shown once; give it to the person.
-- **Many people:** press **Import users**, download the template, fill it in Excel, and upload it. You see every mistake first. Nothing is saved before you agree.
+- **Many people:** press **Import from a file**, download the template, fill it in Excel, and upload it. You see every mistake first. Nothing is saved before you agree.
 - **Select several** to move them to another plan, extend, pause, disable or delete them. **Undo** takes it back.
 - **New school year:** upload the new list with student numbers. You see who moves to another plan, who is extended, and who is not in the list any more.
 - On a person's page you find a new password, 7 more days, personal limits, and why a sign-in was refused.
