@@ -126,6 +126,7 @@ def shown(name: str | None) -> Shown | None:
     """What a browser gets from our web server right now."""
     host, _, port = config().proxy_address.rpartition(":")
     context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE  # we only read it, we send nothing
     try:

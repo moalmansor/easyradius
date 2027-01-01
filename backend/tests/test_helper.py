@@ -165,6 +165,7 @@ class Tls:
                 )
                 _, certificate, key = line.split()
                 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
                 if self.works:
                     context.load_cert_chain(certificate, key)
                 with context.wrap_socket(plain, server_side=True) as secure:

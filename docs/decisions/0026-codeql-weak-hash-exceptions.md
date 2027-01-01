@@ -21,3 +21,7 @@ CodeQL's configuration file can only switch off a rule for the whole project, or
 **Consequences.** A weak hash that is added to one of these two files later is not reported by CodeQL either. So the files must only hold the RADIUS protocol. Ruff and Semgrep still check them.
 
 **Alternatives.** Dismissing the alerts on GitHub: the owner can't do it. Switching the rule off everywhere: a real mistake, such as a password stored with MD5, would stay unseen. Skipping the two files: all other rules would be lost there.
+
+## The other results of the first scan
+
+CodeQL also found five places in older code. Four are changed: three encrypted connections now name TLS 1.2 as the minimum (Python already refused older versions), and the check for easy passwords no longer uses a pattern that gets slow with long input. One is intended and stays: `easyradius reset-admin-password` shows the new password on the screen of the person who typed the command on the server.

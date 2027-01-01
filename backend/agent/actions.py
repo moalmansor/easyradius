@@ -254,6 +254,7 @@ class Actions:
         """The certificate the web server really shows: its fingerprint, or None."""
         host, _, port = self.proxy.rpartition(":")
         context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         if not trusted:
             context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
